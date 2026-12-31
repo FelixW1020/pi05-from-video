@@ -39,3 +39,8 @@ Deliverable: the training code, the result, and a video of the arm beside what t
 - The balance measurement failed three times: frozen weights kept in 32 bits (GPU full), an underscore name not imported, and the model compiled into the program as a constant (28 GB of ordinary memory).
 - Checked again because of a fault found in pi05-robots (black Meta-World pictures when several tasks are open in one program): the baseline's evaluator opens one task at a time. It is run
   once more with a guard that stops on a black picture.
+
+**30 Dec 23:57, both first runs training** (`aloha-jepa-few` on an L40S, 1.61 s a step; `metaworld-jepa-few` on an A10G, 3.74 s a step). Action loss against the baseline's log: ALOHA 0.15866 and
+0.12459 at steps 1 and 10, identical; Meta-World 0.0796 against 0.0797 (other GPU model). So the two sides differ in the prediction loss only. After 200 steps the head matches the squares that move
+at 0.18 (cosine), about what "nothing changes" scores (0.20).
+**Baseline run again with the picture guard:** Meta-World 0.32, 0.46 and 0.50 (first time 0.32, 0.46, 0.52). No black pictures; two episodes in 100 can flip between runs of the same weights.
