@@ -75,3 +75,9 @@ First try of its settings, nothing tuned.
 
 **31 Dec 02:10, labels for the 35 videos.** Reader taught on all ten demos. Against the true arm data, used here for the first time: joints 0.028 rad in the median, 90 % under 0.109, commands the same;
 grippers right in 96.6 %. Worst joints: the right wrist (0.06 to 0.08). `aloha-label-few` training since 02:10. *Lost time:* on the shared machine the reader filled the memory and swapped for 12 minutes.
+
+**31 Dec 02:49, ALOHA `label` at step 1,000, seed 0: 16 of 50 against 5**, +22 points [+8, +36], won 13, lost 2. Touches 34 / 20, lifts 27 / 12. All 45 demos with true arm data gave 21 of 50 at this step.
+**`watch` stopped at step 2,475 of 4,000:** 4 of 50 at step 1,000 and 2 of 50 at 2,000, against 5 and 5. It never reached the step its rule is about; it is counted as "no sign of help, not finished". Its GPU
+does seed 1 of `label` and of the baseline.
+**Real arm, prepared.** Of the 48 desk demos four are held out, 12 keep their arm data (three for each instruction, drawn with a fixed seed before looking), 32 are treated as video from the two cameras. The 8 corrections are
+left out: they exist in three copies and would leak. The reader looks at every third frame; between them the joints are filled in evenly.
