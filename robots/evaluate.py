@@ -13,7 +13,7 @@ from .metrics import errors
 
 PYTHON = {"libero": os.path.expanduser("~/sim38/bin/python")}
 WORKERS = int(os.environ.get("SIM_WORKERS", 6)); SMALL = os.environ.get("ROBOTS_REHEARSE")
-NEW = {"1": "_new", "film": "_film"}.get(os.environ.get("ROBOTS_NEW"), "")   # the final test: finished policies only, on 100 starting positions nothing was tested on before; "film" repeats it with every try filmed
+NEW, FIRST = {"1": ("_new", 6000), "film": ("_film", 6000), "2": ("_new2", 7000)}.get(os.environ.get("ROBOTS_NEW"), ("", 1000))   # the final test: finished policies only, on 100 starting positions nothing was tested on before; "film" repeats it with every try filmed, 2 is a second such set for the version `points`
 
 
 class Server:
@@ -70,7 +70,7 @@ def jobs(cell, step, last):
     for j in range(n):
         t = j % len(text)
         env_task = {"libero": text[t].replace(" ", "_"), "metaworld": {v: k for k, v in d.get("tasks", {}).items()}.get(text[t])}.get(ds, ds)
-        seed = j // len(text) + (0 if ds == "libero" else 6000 if NEW else 1000)
+        seed = j // len(text) + (0 if ds == "libero" else FIRST)
         out.append(dict(id=f"{cell}/{step}{NEW}/{j}", n=j, env=ds, task=env_task, seed=seed, steps=d["steps"], run=run, prompt=d.get("prompt") or text[t], task_index=st.names[t],
                         video=str(RUNS / "videos" / cell / f"{step}{NEW}_{j}.mp4") if last and (j < 10 or NEW == "_film") else None))
     return out
@@ -92,7 +92,7 @@ def rollouts(server, cell, step, last):
 
 
 def main():
-    kind = sys.argv[1]; mine = ("act",) if kind == "act" else ("lora", "jepa", "now", "watch", "label"); cells = sys.argv[2:] or all_cells(mine)
+    kind = sys.argv[1]; mine = ("act",) if kind == "act" else ("lora", "jepa", "now", "watch", "label", "points"); cells = sys.argv[2:] or all_cells(mine)
     if kind == "act": from .act import Engine
     else: os.environ.setdefault("XLA_PYTHON_CLIENT_MEM_FRACTION", "0.14"); from .pi import Engine
     server = Server(8001 if kind == "act" else 8000)

@@ -35,7 +35,7 @@ DS = {
 # 48 teleoperated demos of one SO-101, recorded for other policies on the same arm; arrays made by pi05-arm. Its 8 corrections (in three copies) are left out here.
 DS["desk"] = dict(local="hv_pilot_base_fix", fps=30, h=50, run=25, delta=[0, 1, 2, 3, 4], tokens=80, state_in_prompt=True,
                   cams={"observation.images.scene": "base", "observation.images.wrist": "wrist"}, hold=1, few=3, steps=0, act={})
-POLICIES = ("lora", "jepa", "now", "watch", "label")   # "published" is openpi's own pi05_libero, run once to check the evaluator (robots/published.py)
+POLICIES = ("lora", "jepa", "now", "watch", "label", "points")   # "published" is openpi's own pi05_libero, run once to check the evaluator (robots/published.py)
 COUNTS = ("few", "all")
 EPISODES = {"last": 100, "earlier": 50}   # simulator episodes per checkpoint; the first 50 starting positions are the same ones
 

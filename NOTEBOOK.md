@@ -140,3 +140,6 @@ Settings were chosen on those four. On the 32 videos (taught on all twelve): **1
 10 degrees wrong on average. Could the reader know? Rule set before looking: leave out videos where its three networks disagree more than twice the usual amount. They disagree about equally everywhere, so none is
 left out and the three wrong ones stay in.
 `desk-label-few` (12 demos + 32 videos) starts on `train` after the baseline's second seed; `desk-lora-few` (12 demos) is training on `sim`. On two cameras a run takes about 3 h 20 min.
+
+**06:18, a second version for ALOHA, `points`:** the same as `label` with the point-finding reader found on the real arm. Rules before any result: it is trained only if that reader is clearly better on three of
+the ten demos; its own final test is on another 100 unseen starting positions (seeds 7,000 to 7,099), `label` and the 10-demo baseline beside it. Whatever comes out, the result of `label` stands as reported.

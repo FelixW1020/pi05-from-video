@@ -117,9 +117,9 @@ class Store:
         tag = tag if (p / f"{tag}_{next(iter(self.d['cams'].values()))}.npy").exists() else "img"
         self.img = {c: np.load(p / f"{tag}_{c}.npy", mmap_mode="r") for c in self.d["cams"].values()}
 
-    def fill(self):
+    def fill(self, kind=""):
         """The other training demos too, their joint readings and actions replaced by those read out of the video. Returns the rows with true arm data."""
-        own = self.index; z = np.load(DATA / self.ds / "labels.npz"); other = np.flatnonzero(np.isin(self.ep, split(self.ds)["all"]) & ~np.isin(np.arange(len(self.ep)), own) & ~np.isin(self.ep, z["skip"] if "skip" in z else []))   # skip: videos the reader was unsure of
+        own = self.index; z = np.load(DATA / self.ds / f"labels{kind}.npz"); other = np.flatnonzero(np.isin(self.ep, split(self.ds)["all"]) & ~np.isin(np.arange(len(self.ep)), own) & ~np.isin(self.ep, z["skip"] if "skip" in z else []))   # skip: videos the reader was unsure of
         assert np.array_equal(np.sort(z["rows"]), other), "the labels are not for exactly the demos without arm data"
         self.state, self.action = self.state.copy(), self.action.copy(); self.state[z["rows"]], self.action[z["rows"]] = z["state"], z["action"]; self.index = np.union1d(own, other); return own
 

@@ -106,7 +106,7 @@ def train(cell):
         weight_loader=weight_loaders.NoOpWeightLoader() if dummy else (Loader(BASE) if extra else weight_loaders.CheckpointWeightLoader(BASE)),
         lr_schedule=_optimizer.CosineDecaySchedule(warmup_steps=r["warmup"], peak_lr=r["lr"], decay_steps=r["steps"], decay_lr=r["lr"] / 10),
         freeze_filter=m.get_freeze_filter())
-    store = Store(ds, count); i = store.fill() if policy == "label" else store.index; space = Space(ds).fit(store.state[i], *store.chunk(i, store.d["h"]))
+    store = Store(ds, count); i = store.fill({"label": "", "points": "_points"}[policy]) if policy in ("label", "points") else store.index; space = Space(ds).fit(store.state[i], *store.chunk(i, store.d["h"]))
     data = batches(store, space, r["batch"], seed(cell), Future(store, now=policy == "now", which="all" if policy == "watch" else None) if extra else None, Unseen(store) if policy == "watch" else None); mesh = sharding.make_mesh(1); rng, init = jax.random.split(jax.random.key(seed(cell)))
     state, _ = T.init_train_state(cfg, init, mesh, resume=False)
     mean = jax.tree.map(jnp.copy, state.params.filter(cfg.trainable_filter)); d = r["ema"]   # openpi averages the frozen weights as well, 6 GB for nothing

@@ -12,19 +12,7 @@ import numpy as np, torch, torch.nn as nn
 from .cells import DATA, DS, GAP, split
 from .data import Store
 from .jepa import FRAMES, MODEL, WIDTH, clip_rows
-from .label import Reader
-
-class Spots(nn.Module):
-    """Finds points on the arm in each picture and works out the joints from where they are: a place averaged over squares is finer than one square."""
-    def __init__(self, out, looks=4, w=256, points=48, drop=0.0):
-        super().__init__(); self.drop, self.points = drop, points; self.up = nn.Sequential(nn.Linear(KEEP, w), nn.GELU()); self.mix = nn.ModuleList([nn.Conv2d(w, w, 3, padding=1) for _ in range(2)]); self.view = nn.Parameter(torch.zeros(looks, w, 1, 1))
-        self.where = nn.Conv2d(w, points, 1); self.what = nn.Linear(w, 8); g = torch.linspace(-1, 1, 16); self.register_buffer("xy", torch.stack(torch.meshgrid(g, g, indexing="ij"), -1).view(256, 2))
-        self.say = nn.Sequential(nn.Linear(looks * points * 10, 768), nn.GELU(), nn.Dropout(0.1), nn.Linear(768, 768), nn.GELU(), nn.Linear(768, out))
-    def forward(self, f):   # [batch, looks, 256 squares, KEEP]
-        b, v = f.shape[:2]; x = self.up(nn.functional.dropout(f, self.drop, self.training)).transpose(2, 3).reshape(b, v, -1, 16, 16) + self.view; x = x.flatten(0, 1)
-        for m in self.mix: x = x + nn.functional.gelu(m(x))
-        a = self.where(x).flatten(2).float().softmax(-1); p = a @ self.xy; q = self.what(torch.einsum("bpc,bdc->bpd", a.to(x.dtype), x.flatten(2))); return self.say(torch.cat([p.to(q.dtype), q], -1).reshape(b, -1))
-
+from .label import Reader, Spots
 
 D, CAMS, KEEP, SKIP, JUMP = DATA / "desk", {"base": "", "wrist": "_wrist"}, 256, 6, 12
 
@@ -73,7 +61,7 @@ def read(test=0, extra=1, steps=4000, nets=3, batch=64, kind="look", noise=0.3, 
     known = np.concatenate([mine, more]); lo, hi = y[known].min(0), y[known].max(0); lo[n:], hi[n:] = y[mine][:, n:].min(0), y[mine][:, n:].max(0); sc = np.maximum(hi - lo, 1e-3)
     goal = torch.from_numpy((y - lo) / sc).cuda().float(); later = torch.from_numpy(later).cuda(); to = np.flatnonzero(np.isin(e, tell)); each = []; look = lambda b: torch.stack([f[j] for f in F for j in (b, later[b])], 1).float()
     for k in range(nets):
-        torch.manual_seed(k); r = np.random.default_rng(k); net = Spots(2 * n) if kind == "spots" else Reader(2 * n, 256, looks=4)
+        torch.manual_seed(k); r = np.random.default_rng(k); net = Spots(2 * n, KEEP, looks=4) if kind == "spots" else Reader(2 * n, 256, looks=4)
         if kind != "spots": net.up = nn.Linear(KEEP, 256)
         net = net.cuda(); opt = torch.optim.AdamW(net.parameters(), rate, weight_decay=0.05); sch = torch.optim.lr_scheduler.OneCycleLR(opt, rate, steps, pct_start=0.1); t = time.time()
         for i in range(steps):
