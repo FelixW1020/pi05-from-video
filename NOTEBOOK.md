@@ -143,3 +143,10 @@ left out and the three wrong ones stay in.
 
 **06:18, a second version for ALOHA, `points`:** the same as `label` with the point-finding reader found on the real arm. Rules before any result: it is trained only if that reader is clearly better on three of
 the ten demos; its own final test is on another 100 unseen starting positions (seeds 7,000 to 7,099), `label` and the 10-demo baseline beside it. Whatever comes out, the result of `label` stands as reported.
+
+**06:31, the point-finding reader on ALOHA, demos only:** on three held-back demos 0.0276 rad in the median, 90 % under 0.157 (`label`'s reader: 0.0293 and 0.150). Better in the middle, not in the tail: **not clearly
+better, so not trained on.** On its own demos it is now almost exact, so what is missing are poses, as on the real arm.
+**Next, `tries.py`:** the robot's own earlier tries as extra poses, as on the real arm: the 100 filmed tries of the 10-demo policy (91 failures, start positions 6,000 to 6,099, joints on record every fifth step).
+Commands are still learned from the ten demos alone. Same rule as before for using it: clearly better on the three held-back demos. The policy that made the tries was trained on all ten demos, so those three are a
+slightly easy test; the 35 videos are the fair one, read once at the end.
+`desk-label-few` started at 06:33.
