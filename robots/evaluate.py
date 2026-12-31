@@ -13,7 +13,7 @@ from .metrics import errors
 
 PYTHON = {"libero": os.path.expanduser("~/sim38/bin/python")}
 WORKERS = int(os.environ.get("SIM_WORKERS", 6)); SMALL = os.environ.get("ROBOTS_REHEARSE")
-NEW = "_new" if os.environ.get("ROBOTS_NEW") else ""   # the final test: finished policies only, on 100 starting positions nothing was tested on before
+NEW = {"1": "_new", "film": "_film"}.get(os.environ.get("ROBOTS_NEW"), "")   # the final test: finished policies only, on 100 starting positions nothing was tested on before; "film" repeats it with every try filmed
 
 
 class Server:
@@ -72,7 +72,7 @@ def jobs(cell, step, last):
         env_task = {"libero": text[t].replace(" ", "_"), "metaworld": {v: k for k, v in d.get("tasks", {}).items()}.get(text[t])}.get(ds, ds)
         seed = j // len(text) + (0 if ds == "libero" else 6000 if NEW else 1000)
         out.append(dict(id=f"{cell}/{step}{NEW}/{j}", n=j, env=ds, task=env_task, seed=seed, steps=d["steps"], run=run, prompt=d.get("prompt") or text[t], task_index=st.names[t],
-                        video=str(RUNS / "videos" / cell / f"{step}{NEW}_{j}.mp4") if last and j < 10 else None))
+                        video=str(RUNS / "videos" / cell / f"{step}{NEW}_{j}.mp4") if last and (j < 10 or NEW == "_film") else None))
     return out
 
 
