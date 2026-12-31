@@ -22,7 +22,8 @@ def make(ds, which, cam=None, batch=24):
     import torch, torch.nn.functional as F
     from transformers import VJEPA2Model
     from .data import Store
-    st = Store(ds, which); idx = st.index; idx = idx[(idx - st.start[idx]) % EVERY.get(ds, 1) == 0]; first = next(iter(st.img)); cam = cam or first; which += "" if cam == first else "_" + cam; im = st.img[cam]; out = DATA / ds
+    st = Store(ds, which, "act" if SIZE > 256 else "img"); idx = st.index;   # larger pictures come from the larger copy, where there is one (ALOHA: 480 x 640)
+    idx = idx[(idx - st.start[idx]) % EVERY.get(ds, 1) == 0]; first = next(iter(st.img)); cam = cam or first; which += "" if cam == first else "_" + cam; im = st.img[cam]; out = DATA / ds
     net = VJEPA2Model.from_pretrained(MODEL, dtype=torch.float16, attn_implementation="sdpa", crop_size=SIZE).cuda().eval(); cells = (SIZE // 16) ** 2
     mean, std = (torch.tensor(v, device="cuda").view(1, 1, 3, 1, 1) for v in ([.485, .456, .406], [.229, .224, .225]))
     f = np.lib.format.open_memmap(out / f"jepa{TAG}_{which}.npy", "w+", np.float16, (len(idx), cells, WIDTH)); t = time.time()

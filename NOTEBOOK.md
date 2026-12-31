@@ -85,3 +85,6 @@ left out: they exist in three copies and would leak. The reader looks at every t
 **31 Dec 03:14, the reader on the real arm is too coarse.** Taught on 12 desk demos, read on the 32 others: joints 4.3 degrees off in the median (shoulder, elbow, wrist 5 to 8), 90 % under 17.2, always the
 average pose 24.0; gripper right in 94.4 %. In the middle of a demo the error doubles. A grasp on this arm needs one or two degrees. V-JEPA 2 saw 224 x 168 of the 640 x 480 pictures; next try: the
 original video at 384 x 384. Settings are compared on the 12 demos only (eight to learn from, four to test).
+
+**31 Dec 03:27, ALOHA `label`:** seed 0 at step 2,000 again 16 of 50 against 5 (+22 [+8, +36]). **Seed 1 at step 1,000: 6 of 50** (baseline seed 0: 5). Ten points between two seeds of the same recipe, so one run
+proves little. The second seed of the baseline runs next. *Next lever:* better labels; the reader gets ALOHA's 480 x 640 pictures at 384 x 384 as well.
