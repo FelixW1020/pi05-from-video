@@ -3,7 +3,7 @@
   python -m robots.balance CELL STEP     e.g. aloha-lora-few 1000. Trains only the head for 200 steps first, so that its gradient is not a beginner's."""
 import json, sys
 from .pi import *   # noqa: F403  the same data, units and weights as training
-from . import jepa
+from . import jepa, pi
 
 
 def main(cell, step, warm=200, looks=24, n=16):
@@ -11,7 +11,7 @@ def main(cell, step, warm=200, looks=24, n=16):
     from openpi.shared import nnx_utils
     ds, _, count = parse(cell); path = RUNS / "ckpt" / cell / step; m = jepa.config_with_head(model_config(ds, "jepa"))
     store = Store(ds, count); space = Space(ds, json.loads((path / "norm.json").read_text())); data = batches(store, space, n, 7, jepa.Future(store))
-    graph, shapes = nnx.split(nnx.eval_shape(m.create, jax.random.key(0))); have = traverse_util.flatten_dict(weights(path)); _base.clear(); free = m.get_freeze_filter(); flat = {}
+    graph, shapes = nnx.split(nnx.eval_shape(m.create, jax.random.key(0))); have = traverse_util.flatten_dict(weights(path)); pi._base.clear(); free = m.get_freeze_filter(); flat = {}
     for n, (k, v) in enumerate(dict(shapes.flat_state()).items()):   # frozen weights in 16 bits as in training; the head, which the checkpoint has not, starts at random
         if k in have: flat[k] = v.replace(have.pop(k) if free(k, v) else have.pop(k).astype(jnp.float32)); continue
         assert str(k[0]).startswith("jepa"), k; z = v.value.shape

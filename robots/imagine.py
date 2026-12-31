@@ -5,7 +5,7 @@ Writes RUNS/imagine/CELL/STEP.json (scores) and STEP.npz: for every frame the ro
 features in 3 colours, and the training picture whose V-JEPA features are closest to the prediction."""
 import json, sys
 from .pi import *   # noqa: F403
-from . import jepa
+from . import jepa, pi
 
 
 def main(cell, step, demos=6, n=16):
@@ -16,7 +16,7 @@ def main(cell, step, demos=6, n=16):
 
     @jax.jit
     def look(state, x):
-        net = nnx.merge(graph, state); o = _model.preprocess_observation(None, observation(x), train=False); t, mask, ar = net.embed_prefix(o)
+        net = nnx.merge(graph, state); o = pi._model.preprocess_observation(None, observation(x), train=False); t, mask, ar = net.embed_prefix(o)
         (out, _), _ = net.PaliGemma.llm([t, None], mask=make_attn_mask(mask, ar), positions=jnp.cumsum(mask, 1) - 1); return net.predict(out)
 
     eps = np.unique(st.ep[st.index])[:demos]; rows = np.concatenate([np.flatnonzero(st.ep == e)[::2] for e in eps]); pred = []
