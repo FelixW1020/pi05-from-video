@@ -48,7 +48,7 @@ def numbers():
     im, d = page("Cube handed over, of 100 tries"); y = 190
     for name, n, col in (("10 demos", 9, SOFT), ("10 demos + 35 plain videos", 46, GREEN), ("45 demos with real arm data", 82, SOFT)):
         d.text((40, y), name, font=font(42, col == GREEN), fill=INK); d.rectangle((40, y + 66, 40 + 8.4 * n, y + 176), fill=col if col == GREEN else (176, 176, 182)); d.text((40 + 8.4 * n + 22, y + 82), str(n), font=font(64, True), fill=INK); y += 290
-    d.text((40, y + 10), "A second training run of the green one: 45.", font=font(34), fill=INK); d.text((40, y + 62), "pi0.5 by Physical Intelligence, V-JEPA 2 by Meta. Simulation.", font=font(30), fill=SOFT)
+    d.text((40, y + 10), "Trained a second time: 4 with 10 demos, 45 with the videos added.", font=font(34), fill=INK); d.text((40, y + 62), "pi0.5 by Physical Intelligence, V-JEPA 2 by Meta. Simulation.", font=font(30), fill=SOFT)
     for _ in range(int(4.5 * FPS)): yield im
 
 

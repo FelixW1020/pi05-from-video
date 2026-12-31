@@ -150,3 +150,6 @@ better, so not trained on.** On its own demos it is now almost exact, so what is
 Commands are still learned from the ten demos alone. Same rule as before for using it: clearly better on the three held-back demos. The policy that made the tries was trained on all ten demos, so those three are a
 slightly easy test; the 35 videos are the fair one, read once at the end.
 `desk-label-few` started at 06:33.
+
+**31 Dec 06:37, `label` PASSES the final test** (100 unseen starting positions, two training seeds a side): 10 demos 9 and 4, with the 35 videos 46 and 45. Mean difference **+39 points [+30, +48]** (starting
+positions resampled, seeds averaged). The bar was +15 with the interval above 0. All 45 demos with true arm data: 82 (one seed).
