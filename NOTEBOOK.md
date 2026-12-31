@@ -153,3 +153,6 @@ slightly easy test; the 35 videos are the fair one, read once at the end.
 
 **31 Dec 06:37, `label` PASSES the final test** (100 unseen starting positions, two training seeds a side): 10 demos 9 and 4, with the 35 videos 46 and 45. Mean difference **+39 points [+30, +48]** (starting
 positions resampled, seeds averaged). The bar was +15 with the interval above 0. All 45 demos with true arm data: 82 (one seed).
+
+**06:41, the reader with the robot's own tries (ALOHA), three held-back demos:** 0.0252 rad in the median, 90 % under 0.130, gripper right in 97.7 %, against 0.0293, 0.150 and 96.8 % for `label`'s reader. A gain, not a clear
+one: the largest errors stay at the right wrist's roll (0.09 to 0.12), which the camera from above hardly shows. **Not trained on, by the rule above.** The version `points` ends here; seeds 7,000 to 7,099 stay unused.
