@@ -98,3 +98,6 @@ and 1, the 10-demo baseline seeds 0 and 1, and all 45 demos. The sharper reader 
 lost 4. The cube is lifted in 71 of 100 instead of 34; most of what is still missing happens between lifting and the second hand (71 lifted, 46 handed over). Seed 1 of both follows.
 **Meta-World `jepa`, seed 0, step 4,000: 48 of 100 against 50**, -2 points [-11, +7], won 9, lost 11. With ALOHA's +1 the mean over the two simulators is about 0: **`jepa` does not pass.** Predicting the
 future did not help pi0.5 here with 10 demos, on either simulator. No second seed, no control: there is nothing to explain.
+
+**04:47, `replay.py`:** the simulated arms set to the joints read from a video, frame by frame, beside that video. Demo 25, whose joint error (0.045 rad on average) is the median of the 35. Check of the playback
+itself: with the true joints it differs from the recording by 0.31 of 255 a pixel. For the film.
