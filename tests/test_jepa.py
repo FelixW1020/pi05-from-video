@@ -46,4 +46,8 @@ assert frozen and all(np.array_equal(c[q], was[q]) for q in frozen), "frozen wei
 s, last = s1, []
 for _ in range(12): s, i = ours(s, 1.0); last.append(float(i["jepa_loss"]))
 print("prediction loss", round(last[0], 3), "->", round(last[-1], 3)); assert last[-1] < last[0] - 0.02
+# video without arm data: teaches the picture and text part, and cannot reach the action part's own weights
+vid = (dataclasses.replace(obs, state=jnp.zeros_like(obs.state)), fut); g = jax.jit(lambda s: jepa.train_step(c1, k, s, obs, act, fut, 1.0, vid)); n3, i3 = g(s1); e = flat(n3); assert np.isclose(i3["loss"], i2["loss"], rtol=1e-5) and i3["jepa_video"] > 0
+print("video changes", sum(bool((e[q] != c[q]).any()) for q in lora), "of", len(lora), "LoRA weights"); assert any((e[q] != c[q]).any() for q in lora)
+t = pi.Prompts("aloha"); (y0, m0), (y1, m1) = ((r["tokenized_prompt"], r["tokenized_prompt_mask"]) for r in (t(["Transfer cube"], [np.zeros(32)]), t(["Transfer cube"]))); assert m1.sum() < m0.sum(), "no joint readings in the words of a video"
 print("ok")

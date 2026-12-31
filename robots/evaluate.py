@@ -91,7 +91,7 @@ def rollouts(server, cell, step, last):
 
 
 def main():
-    kind = sys.argv[1]; mine = ("act",) if kind == "act" else ("lora", "jepa", "now"); cells = sys.argv[2:] or all_cells(mine)
+    kind = sys.argv[1]; mine = ("act",) if kind == "act" else ("lora", "jepa", "now", "watch"); cells = sys.argv[2:] or all_cells(mine)
     if kind == "act": from .act import Engine
     else: os.environ.setdefault("XLA_PYTHON_CLIENT_MEM_FRACTION", "0.14"); from .pi import Engine
     server = Server(8001 if kind == "act" else 8000)

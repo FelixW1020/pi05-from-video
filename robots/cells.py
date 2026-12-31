@@ -1,6 +1,7 @@
 """Datasets and recipes. A cell is DATASET-POLICY-DEMOS, or DATASET-POLICY-DEMOS-sN for training seed N (0 when left out).
 
-Policies: `lora` is the ordinary fine-tune, `jepa` the same with the prediction loss, `now` its control: predict the present, not the future."""
+Policies: `lora` is the ordinary fine-tune, `jepa` the same with the prediction loss, `now` its control: predict the present, not the future.
+`watch`: the demos of DEMOS with arm data as in `jepa`, and all the other training demos as video only: no actions, no joint readings, prediction loss alone."""
 import json, os, pathlib
 
 DATA = pathlib.Path(os.environ.get("ROBOTS_DATA", "~/data")).expanduser()
@@ -30,7 +31,7 @@ DS = {
     "so101": dict(repo="lerobot/svla_so101_pickplace", licence="apache-2.0", fps=30, h=50, run=25, delta=[0, 1, 2, 3, 4], tokens=80, state_in_prompt=True,
                   cams={"observation.images.up": "base", "observation.images.side": "base2"}, hold=8, few=10, steps=0, act=dict(chunk=50, run=25, size=(240, 320))),
 }
-POLICIES = ("lora", "jepa", "now")   # "published" is openpi's own pi05_libero, run once to check the evaluator (robots/published.py)
+POLICIES = ("lora", "jepa", "now", "watch")   # "published" is openpi's own pi05_libero, run once to check the evaluator (robots/published.py)
 COUNTS = ("few", "all")
 EPISODES = {"last": 100, "earlier": 50}   # simulator episodes per checkpoint; the first 50 starting positions are the same ones
 

@@ -44,3 +44,12 @@ Deliverable: the training code, the result, and a video of the arm beside what t
 0.12459 at steps 1 and 10, identical; Meta-World 0.0796 against 0.0797 (other GPU model). So the two sides differ in the prediction loss only. After 200 steps the head matches the squares that move
 at 0.18 (cosine), about what "nothing changes" scores (0.20).
 **Baseline run again with the picture guard:** Meta-World 0.32, 0.46 and 0.50 (first time 0.32, 0.46, 0.52). No black pictures; two episodes in 100 can flip between runs of the same weights.
+
+**31 Dec 00:30, ALOHA at step 1,000: 2 of 50 against the baseline's 5 of 50** (touches 26 / 20, lifts 16 / 12). No sign of a large gain from predicting on the same ten demos.
+
+**31 Dec 00:35, second version, written down before any 4,000-step result: `watch`.** The prediction needs no actions, so it can learn from demos that are only video. `aloha-watch-few`: the same ten demos with
+arm data, and the other 35 training demos as pictures with the instruction only (no actions, no joint readings), prediction loss alone, 32 extra pictures a step, same weight 0.1, everything else as before.
+Room to gain is large: 11 of 100 with ten demos, 73 with arm data for all 45.
+- **Pass:** ALOHA, step 4,000, 100 starting positions, two training seeds: at least +15 points over the ordinary fine-tune on ten demos, 95 % interval above 0. `jepa` (ten demos, no video) is the control that
+  shows whether the video or the loss itself did it.
+- Related: VLA-JEPA pretrains on human video with V-JEPA targets. Here the video is of the same task and robot.

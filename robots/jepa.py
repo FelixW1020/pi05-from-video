@@ -44,6 +44,7 @@ class Future:
     def __init__(self, store, which=None, now=False):
         p = DATA / store.ds; which = which or ("all" if (p / "jepa_all.npy").exists() and not (p / "jepa_few.npy").exists() else "few")
         z = np.load(p / f"jepa_{which}_about.npz"); assert np.isin(store.index, z["rows"]).all(), "targets are missing for some training frames"
+        if which == "all": assert np.isin(Unseen(store).index, z["rows"]).all(), "targets are missing for some video frames"
         self.f = np.load(p / f"jepa_{which}.npy", mmap_mode="r"); self.at = np.full(len(store.ep), -1); self.at[z["rows"]] = np.arange(len(z["rows"]))
         self.mean, self.std, self.end, self.ahead, self.now = z["mean"], z["std"], store.end, AHEAD[store.ds], now
     def look(self, i): return (np.asarray(self.f[self.at[i]], np.float32) - self.mean) / self.std
@@ -52,6 +53,13 @@ class Future:
         a, b = self.look(i), self.look(self.later(i)); change = np.linalg.norm(b - a, axis=-1)
         w = 0.5 + 0.5 * change / np.maximum(change.mean(1, keepdims=True), 1e-3)   # half the weight on every square alike, half where things change
         return (a if self.now else b).astype(np.float16), w.astype(np.float32), a.astype(np.float16)
+
+
+class Unseen:
+    """Rows of the training demos the policy gets no arm data for."""
+    def __init__(self, store):
+        from .data import Store
+        self.index = np.setdiff1d(Store(store.ds, "all").index, store.index); assert len(self.index), "no other demos to watch"
 
 
 # ---------- model ----------
@@ -74,6 +82,11 @@ def model_class():
         def predict(self, prefix_out):
             """V-JEPA features for the first camera's 256 squares, from pi0.5's last layer."""
             x = self.jepa_norm(prefix_out[:, :256].astype(jnp.float32)); return self.jepa_out(nnx.gelu(self.jepa_in(x)))
+
+        def watch(self, rng, observation):
+            """The picture and text part alone, as openpi runs it before it samples actions."""
+            observation = _model.preprocess_observation(rng, observation, train=True); t, m, a = self.embed_prefix(observation)
+            (out, _), _ = self.PaliGemma.llm([t, None], mask=make_attn_mask(m, a), positions=jnp.cumsum(m, 1) - 1); return self.predict(out)
 
         def losses(self, rng, observation, actions, *, train=False):
             """openpi's Pi0.compute_loss line by line; it also returns the last layer of the picture and text part, which openpi drops."""
@@ -115,7 +128,7 @@ class Loader:
         return weight_loaders._merge_params(_model.restore_params(download.maybe_download(self.path), restore_type=np.ndarray), params, missing_regex=".*(lora|jepa).*")
 
 
-def train_step(cfg, rng, state, observation, actions, future, weight):
+def train_step(cfg, rng, state, observation, actions, future, weight, video=None):
     """openpi's train_step with the prediction loss added. At weight 0 it makes the same update (tests/test_jepa.py)."""
     import flax.nnx as nnx, jax, jax.numpy as jnp, optax
     target, w, now = (x.astype(jnp.float32) for x in future)
@@ -124,14 +137,17 @@ def train_step(cfg, rng, state, observation, actions, future, weight):
     def loss_fn(model, rng, observation, actions):
         act, prefix_out = model.losses(rng, observation, actions, train=True); act = jnp.mean(act)
         c = cosine(model.predict(prefix_out), target); pred = jnp.mean(w * (1 - c)); moving = w > 1.0
-        return act + weight * pred, (act, pred, jnp.sum(c * moving) / jnp.sum(moving))
+        seen = {}
+        if video is not None:   # demos without arm data: only the prediction can teach anything here
+            vt, vw, _ = (x.astype(jnp.float32) for x in video[1]); vc = cosine(model.watch(jax.random.fold_in(rng, 1), video[0]), vt); seen = dict(jepa_video=jnp.mean(vw * (1 - vc)))
+        return act + weight * (pred + sum(seen.values())), (act, pred, dict(seen, jepa_moving=jnp.sum(c * moving) / jnp.sum(moving)))
 
     diff = nnx.DiffState(0, cfg.trainable_filter)
     (_, (act, pred, seen)), grads = nnx.value_and_grad(loss_fn, argnums=diff, has_aux=True)(model, jax.random.fold_in(rng, state.step), observation, actions)
     params = state.params.filter(cfg.trainable_filter); updates, opt = state.tx.update(grads, state.opt_state, params)
     nnx.update(model, optax.apply_updates(params, updates)); moving = w > 1.0
     still = jnp.sum(cosine(now, target) * moving) / jnp.sum(moving)   # what "nothing will change" would score on the same squares
-    return dataclasses.replace(state, step=state.step + 1, params=nnx.state(model), opt_state=opt), dict(loss=act, grad_norm=optax.global_norm(grads), jepa_loss=pred, jepa_moving=seen, jepa_copy=still)
+    return dataclasses.replace(state, step=state.step + 1, params=nnx.state(model), opt_state=opt), dict(loss=act, grad_norm=optax.global_norm(grads), jepa_loss=pred, jepa_copy=still, **seen)
 
 
 if __name__ == "__main__": make(sys.argv[1], sys.argv[2])

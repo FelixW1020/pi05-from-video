@@ -65,8 +65,9 @@ pad = lambda x, n=32: np.pad(x, [(0, 0)] * (x.ndim - 1) + [(0, n - x.shape[-1])]
 
 class Prompts:
     def __init__(self, ds): self.d = DS[ds]; self.tok = _tokenizer.PaligemmaTokenizer(self.d["tokens"])
-    def __call__(self, texts, states):
-        t, m = zip(*[self.tok.tokenize(p, s if self.d["state_in_prompt"] else None) for p, s in zip(texts, states)])
+    def __call__(self, texts, states=None):
+        """Without states: the instruction only, for video that comes without joint readings."""
+        t, m = zip(*[self.tok.tokenize(p, s if self.d["state_in_prompt"] else None) for p, s in zip(texts, states if states is not None else [None] * len(texts))])
         assert not np.stack(m).all(1).any(), "a prompt fills all its places: raise `tokens`"
         return dict(tokenized_prompt=np.stack(t).astype(np.int32), tokenized_prompt_mask=np.stack(m))
 
@@ -78,14 +79,17 @@ def observation(x):
                               tokenized_prompt=x["tokenized_prompt"], tokenized_prompt_mask=x["tokenized_prompt_mask"])
 
 
-def batches(store, space, n, seed=0, future=None):
-    rng = np.random.default_rng(seed); prompts = Prompts(store.ds); q = queue.Queue(8)
+def batches(store, space, n, seed=0, future=None, video=None):
+    rng = np.random.default_rng(seed); prompts = Prompts(store.ds); q = queue.Queue(8); vrng = np.random.default_rng([seed, 1])   # its own dice, so the demos come in the same order with and without video
+    def watch():
+        if video is None: return ()
+        v = np.sort(vrng.choice(video.index, n, replace=False)); return (dict(image=store.pictures(v), state=np.zeros((n, 32), np.float32), **prompts([store.prompt(j) for j in v])), future.batch(v)),
     def make():
         left = np.zeros(0, int)
         while True:
             while len(left) < n: left = np.r_[left, rng.permutation(store.index)]
             i, left = left[:n], left[n:]; a, _ = store.chunk(i, store.d["h"]); s, a = space.encode(store.state[i], a)
-            q.put((dict(image=store.pictures(i), state=pad(s), **prompts([store.prompt(j) for j in i], s)), pad(a), future.batch(i) if future else None))
+            q.put((dict(image=store.pictures(i), state=pad(s), **prompts([store.prompt(j) for j in i], s)), pad(a), future.batch(i) if future else None, *watch()))
     threading.Thread(target=make, daemon=True).start()
     while True: yield q.get()
 
@@ -96,20 +100,20 @@ def train(cell):
     ds, policy, count = parse(cell); r = recipe(policy); out = RUNS / "ckpt" / cell; dummy = os.environ.get("ROBOTS_DUMMY")
     if (out / str(r["steps"]) / "DONE").exists(): return print(cell, "already trained")
     forget(cell); jax.config.update("jax_enable_compilation_cache", False)   # a training step read back from the cache gave NaN
-    m = model_config(ds, policy); extra = policy in ("jepa", "now")
-    if extra: from .jepa import Future, Loader, config_with_head, train_step; m = config_with_head(m)
+    m = model_config(ds, policy); extra = policy in ("jepa", "now", "watch")
+    if extra: from .jepa import Future, Loader, Unseen, config_with_head, train_step; m = config_with_head(m)
     cfg = _config.TrainConfig(name=cell, exp_name="run", model=m, batch_size=r["batch"], num_train_steps=r["steps"], ema_decay=None, wandb_enabled=False,
         weight_loader=weight_loaders.NoOpWeightLoader() if dummy else (Loader(BASE) if extra else weight_loaders.CheckpointWeightLoader(BASE)),
         lr_schedule=_optimizer.CosineDecaySchedule(warmup_steps=r["warmup"], peak_lr=r["lr"], decay_steps=r["steps"], decay_lr=r["lr"] / 10),
         freeze_filter=m.get_freeze_filter())
     store = Store(ds, count); i = store.index; space = Space(ds).fit(store.state[i], *store.chunk(i, store.d["h"]))
-    data = batches(store, space, r["batch"], seed(cell), Future(store, now=policy == "now") if extra else None); mesh = sharding.make_mesh(1); rng, init = jax.random.split(jax.random.key(seed(cell)))
+    data = batches(store, space, r["batch"], seed(cell), Future(store, now=policy == "now", which="all" if policy == "watch" else None) if extra else None, Unseen(store) if policy == "watch" else None); mesh = sharding.make_mesh(1); rng, init = jax.random.split(jax.random.key(seed(cell)))
     state, _ = T.init_train_state(cfg, init, mesh, resume=False)
     mean = jax.tree.map(jnp.copy, state.params.filter(cfg.trainable_filter)); d = r["ema"]   # openpi averages the frozen weights as well, 6 GB for nothing
 
     @functools.partial(jax.jit, donate_argnums=(1, 2))
-    def step(rng, st, mean, x, a, f):
-        st, info = train_step(cfg, rng, st, observation(x), a, f, WEIGHT) if extra else T.train_step(cfg, rng, st, (observation(x), a))
+    def step(rng, st, mean, x, a, f, video=None):
+        st, info = train_step(cfg, rng, st, observation(x), a, f, WEIGHT, video and (observation(video[0]), video[1])) if extra else T.train_step(cfg, rng, st, (observation(x), a))
         return st, jax.tree.map(lambda o, n: d * o + (1 - d) * n, mean, st.params.filter(cfg.trainable_filter)), info
 
     log = RUNS / "train" / f"{cell}.jsonl"; log.parent.mkdir(parents=True, exist_ok=True); log.unlink(missing_ok=True); losses, t0, last = [], time.time(), time.time()
