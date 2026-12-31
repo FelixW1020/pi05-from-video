@@ -93,3 +93,8 @@ proves little. The second seed of the baseline runs next. *Next lever:* better l
 **Version frozen here** (`label`, reader at 256 x 256, step 4,000) for the final test, before looking at it: 100 starting positions with simulator seeds 6,000 to 6,099, used by nothing so far, for `label` seeds 0
 and 1, the 10-demo baseline seeds 0 and 1, and all 45 demos. The sharper reader on ALOHA is a separate question and will not be scored on these positions.
 **No Meta-World for `label`:** 10 demos a task give 52 of 100 and all 43 give 59, so the rule's 15 points cannot be reached there. That is a limit of the claim: one simulated task so far, then the real arm.
+
+**31 Dec 04:45, final test on 100 unseen starting positions, seed 0 of each:** 10 demos **9**, 10 demos + 35 videos with labels **46**, 45 demos **82**. Labels against 10 demos: +37 points [+26, +48], won 41,
+lost 4. The cube is lifted in 71 of 100 instead of 34; most of what is still missing happens between lifting and the second hand (71 lifted, 46 handed over). Seed 1 of both follows.
+**Meta-World `jepa`, seed 0, step 4,000: 48 of 100 against 50**, -2 points [-11, +7], won 9, lost 11. With ALOHA's +1 the mean over the two simulators is about 0: **`jepa` does not pass.** Predicting the
+future did not help pi0.5 here with 10 demos, on either simulator. No second seed, no control: there is nothing to explain.
