@@ -1,7 +1,7 @@
 """Checks without a GPU, on a tiny random pi0.5: OPENPI=path/to/openpi python -m tests.test_jepa"""
 import dataclasses, importlib.machinery, os, sys, types
 root = os.path.expanduser(os.environ["OPENPI"]); sys.path[:0] = [root + "/src", root + "/packages/openpi-client/src", root]
-os.environ["ROBOTS_DUMMY"] = "1"; os.environ["JAX_PLATFORMS"] = "cpu"
+os.environ["ROBOTS_DUMMY"] = "1"; os.environ.setdefault("JAX_PLATFORMS", "cpu")
 for m in ("wandb", "openpi.training.data_loader"): sys.modules[m] = types.ModuleType(m); sys.modules[m].__spec__ = importlib.machinery.ModuleSpec(m, None)
 sys.modules["openpi.training.data_loader"].DataLoader = object
 import openpi.models.pi0 as pi0, openpi.models.siglip as siglip
@@ -30,14 +30,14 @@ a, b = flat(s0), flat(s1); new = set(b) - set(a); assert new and all(k.startswit
 s0, s1 = shake(s0), shake(s1); x = dict(image=dict(base=jnp.asarray(rng.integers(0, 255, (B, 224, 224, 3), np.uint8))), state=jnp.asarray(pi.pad(rng.normal(size=(B, 14)))),
     tokenized_prompt=jnp.asarray(rng.integers(2, 200, (B, m.max_token_len)), jnp.int32), tokenized_prompt_mask=jnp.ones((B, m.max_token_len), bool)); act = jnp.asarray(rng.normal(size=(B, m.action_horizon, 32)), jnp.float32)
 fut = (rng.normal(size=(B, 256, 1024)).astype(np.float16), np.ones((B, 256), np.float32), rng.normal(size=(B, 256, 1024)).astype(np.float16)); obs = pi.observation(x); k = jax.random.key(5)
-n0, i0 = T.train_step(c0, k, s0, (obs, act)); n1, i1 = jepa.train_step(c1, k, s1, obs, act, fut, 0.0); a, b, was = flat(n0), flat(n1), flat(s0)
+ours = jax.jit(lambda s, weight: jepa.train_step(c1, k, s, obs, act, fut, weight))   # compiled once
+n0, i0 = jax.jit(lambda s: T.train_step(c0, k, s, (obs, act)))(s0); n1, i1 = ours(s1, 0.0); a, b, was = flat(n0), flat(n1), flat(s0)
 gap = max(np.abs(a[q].astype(np.float32) - b[q].astype(np.float32)).max() for q in a); moved = max(np.abs(a[q].astype(np.float32) - was[q].astype(np.float32)).max() for q in a)
 print("loss", float(i0["loss"]), float(i1["loss"]), " weights differ by", gap, "after moving", moved); assert np.isclose(i0["loss"], i1["loss"], rtol=1e-5) and moved > 1e-4 and gap < moved * 2e-2
-n2, i2 = jepa.train_step(c1, k, s1, obs, act, fut, 1.0); c = flat(n2); img = [q for q in a if "/img/" in q and a[q].ndim > 1]; lora = [q for q in a if "lora" in q and "_1" not in q]
+n2, i2 = ours(s1, 1.0); c = flat(n2); img = [q for q in a if "/img/" in q and a[q].ndim > 1]; lora = [q for q in a if "lora" in q and "_1" not in q]
 assert all(any(np.abs(c[q] - b[q]).max() > 0 for q in g) for g in (img, lora)), "the prediction must teach pi0.5's own weights"; frozen = [q for q in a if "llm" in q and "lora" not in q]
 assert frozen and all(np.array_equal(c[q], was[q]) for q in frozen), "frozen weights moved"
 s, last = s1, []
-step = jax.jit(lambda s: jepa.train_step(c1, k, s, obs, act, fut, 1.0))
-for _ in range(12): s, i = step(s); last.append(float(i["jepa_loss"]))
+for _ in range(12): s, i = ours(s, 1.0); last.append(float(i["jepa_loss"]))
 print("prediction loss", round(last[0], 3), "->", round(last[-1], 3)); assert last[-1] < last[0] - 0.02
 print("ok")

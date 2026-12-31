@@ -132,12 +132,12 @@ def save(mean, space, path):
 _base = {}
 
 
-def weights(path):
+def weights(path, head=False):
     """A checkpoint's weights: pi05_base, held once, with the trained ones put in their places. Published checkpoints are read as they are."""
     if not (path / "trained.npz").exists(): return _model.restore_params(path / "params", dtype=jnp.bfloat16)
     if not _base and not os.environ.get("ROBOTS_DUMMY"):
         _base.update(traverse_util.flatten_dict(_model.restore_params(download.maybe_download(BASE), dtype=jnp.bfloat16)))
-    z = np.load(path / "trained.npz"); names = [n for n in z.files if not n.startswith("jepa")]   # the prediction head is not part of the policy
+    z = np.load(path / "trained.npz"); names = [n for n in z.files if head or not n.startswith("jepa")]   # the prediction head is not part of the policy
     new = {tuple(int(k) if k.isdigit() else k for k in n.split("/")): jnp.asarray(z[n].view(jnp.bfloat16)) for n in names}
     return traverse_util.unflatten_dict({**_base, **new})
 
