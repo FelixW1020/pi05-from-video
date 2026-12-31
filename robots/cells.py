@@ -32,6 +32,9 @@ DS = {
     "so101": dict(repo="lerobot/svla_so101_pickplace", licence="apache-2.0", fps=30, h=50, run=25, delta=[0, 1, 2, 3, 4], tokens=80, state_in_prompt=True,
                   cams={"observation.images.up": "base", "observation.images.side": "base2"}, hold=8, few=10, steps=0, act=dict(chunk=50, run=25, size=(240, 320))),
 }
+# 48 teleoperated demos of one SO-101, recorded for other policies on the same arm; arrays made by pi05-arm. Its 8 corrections (in three copies) are left out here.
+DS["desk"] = dict(local="hv_pilot_base_fix", fps=30, h=50, run=25, delta=[0, 1, 2, 3, 4], tokens=80, state_in_prompt=True,
+                  cams={"observation.images.scene": "base", "observation.images.wrist": "wrist"}, hold=1, few=3, steps=0, act={})
 POLICIES = ("lora", "jepa", "now", "watch", "label")   # "published" is openpi's own pi05_libero, run once to check the evaluator (robots/published.py)
 COUNTS = ("few", "all")
 EPISODES = {"last": 100, "earlier": 50}   # simulator episodes per checkpoint; the first 50 starting positions are the same ones
@@ -42,7 +45,8 @@ ACT = dict(batch=8, steps=100_000, saves=(25_000, 50_000, 100_000), lr=1e-5)   #
 
 
 # The prediction: how many recorded steps ahead (ALOHA 1 s, Meta-World 0.4 s, SO-101 1 s), the spacing of the 8 pictures V-JEPA looks at, the loss weight.
-AHEAD = dict(aloha=50, metaworld=32, so101=30); GAP = dict(aloha=3, metaworld=2, so101=2)
+AHEAD = dict(aloha=50, metaworld=32, so101=30, desk=30); GAP = dict(aloha=3, metaworld=2, so101=2, desk=2)
+EVERY = dict(desk=3)   # V-JEPA looks at every third frame of the 30 a second; what lies between is filled in evenly
 WEIGHT = float(os.environ.get("JEPA_WEIGHT", 0.1))
 
 

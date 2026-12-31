@@ -5,7 +5,7 @@ cd "$(dirname "$0")"; export PATH="$HOME/.local/bin:$PATH" HF_HUB_DISABLE_TELEME
 PI=$OPENPI/.venv/bin/python; export SIM_PYTHON=$HOME/robots-env/bin/python JAX_COMPILATION_CACHE_DIR=$HOME/.cache/jax ROBOTS_RUNS=${ROBOTS_RUNS:-$HOME/jepa_runs}
 case "${1:?data, targets, balance, imagine, train or eval}" in
 data) $SIM_PYTHON -m robots.data $2 ;;
-targets) $HOME/speech/bin/python -m robots.jepa $2 $3 ;;
+targets) $HOME/speech/bin/python -m robots.jepa "${@:2}" ;;
 train) for t in 1 2 3; do XLA_PYTHON_CLIENT_MEM_FRACTION=${GB:-0.60} $PI -m robots.pi $2 && exit 0; echo "$2 stopped, try $t"; done; exit 1 ;;
 balance) XLA_PYTHON_CLIENT_MEM_FRACTION=${GB:-0.60} $PI -m robots.balance $2 $3 ;;
 imagine) XLA_PYTHON_CLIENT_MEM_FRACTION=${GB:-0.40} $PI -m robots.imagine $2 $3 ;;

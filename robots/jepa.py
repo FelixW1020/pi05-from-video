@@ -6,7 +6,7 @@ features of that square `AHEAD` steps later. The head is thrown away after train
   python -m robots.jepa DATASET WHICH     writes DATA/DATASET/jepa_WHICH.{npy,npz}: V-JEPA 2 (frozen) on every training frame. PyTorch environment."""
 import dataclasses, sys, time
 import numpy as np
-from .cells import AHEAD, DATA, DS, GAP
+from .cells import AHEAD, DATA, DS, EVERY, GAP
 
 MODEL, FRAMES, WIDTH = "facebook/vjepa2-vitl-fpc64-256", 8, 1024
 
@@ -17,11 +17,11 @@ def clip_rows(start, i, gap):
     return np.maximum(np.asarray(i)[:, None] - gap * np.arange(FRAMES - 1, -1, -1), np.asarray(start)[:, None])
 
 
-def make(ds, which, batch=24):
+def make(ds, which, cam=None, batch=24):
     import torch, torch.nn.functional as F
     from transformers import VJEPA2Model
     from .data import Store
-    st = Store(ds, which); idx = st.index; cam = next(iter(st.img)); im = st.img[cam]; out = DATA / ds
+    st = Store(ds, which); idx = st.index; idx = idx[(idx - st.start[idx]) % EVERY.get(ds, 1) == 0]; first = next(iter(st.img)); cam = cam or first; which += "" if cam == first else "_" + cam; im = st.img[cam]; out = DATA / ds
     net = VJEPA2Model.from_pretrained(MODEL, dtype=torch.float16, attn_implementation="sdpa").cuda().eval()
     mean, std = (torch.tensor(v, device="cuda").view(1, 1, 3, 1, 1) for v in ([.485, .456, .406], [.229, .224, .225]))
     f = np.lib.format.open_memmap(out / f"jepa_{which}.npy", "w+", np.float16, (len(idx), 256, WIDTH)); t = time.time()
@@ -150,4 +150,4 @@ def train_step(cfg, rng, state, observation, actions, future, weight, video=None
     return dataclasses.replace(state, step=state.step + 1, params=nnx.state(model), opt_state=opt), dict(loss=act, grad_norm=optax.global_norm(grads), jepa_loss=pred, jepa_copy=still, **seen)
 
 
-if __name__ == "__main__": make(sys.argv[1], sys.argv[2])
+if __name__ == "__main__": make(*sys.argv[1:4])
