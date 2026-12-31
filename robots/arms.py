@@ -71,7 +71,7 @@ def read(test=0, extra=1, steps=4000, nets=3, batch=64, kind="look", noise=0.3, 
         x = np.load(D / "arms.npz"); s, b = x["state"], x["start"]; end = np.append(b[1:][np.diff(b) > 0], len(b)); stop = end[np.searchsorted(np.unique(b), b)] - 1
         later = np.concatenate([later, N + np.minimum(np.arange(len(s)) + JUMP // SKIP, stop)]); y = np.concatenate([y, np.concatenate([s, np.zeros_like(s)], 1)]); more = N + np.arange(len(s))
     known = np.concatenate([mine, more]); lo, hi = y[known].min(0), y[known].max(0); lo[n:], hi[n:] = y[mine][:, n:].min(0), y[mine][:, n:].max(0); sc = np.maximum(hi - lo, 1e-3)
-    goal = torch.from_numpy((y - lo) / sc).cuda().float(); later = torch.from_numpy(later).cuda(); to = np.flatnonzero(np.isin(e, tell)); pred = 0; look = lambda b: torch.stack([f[j] for f in F for j in (b, later[b])], 1).float()
+    goal = torch.from_numpy((y - lo) / sc).cuda().float(); later = torch.from_numpy(later).cuda(); to = np.flatnonzero(np.isin(e, tell)); each = []; look = lambda b: torch.stack([f[j] for f in F for j in (b, later[b])], 1).float()
     for k in range(nets):
         torch.manual_seed(k); r = np.random.default_rng(k); net = Spots(2 * n) if kind == "spots" else Reader(2 * n, 256, looks=4)
         if kind != "spots": net.up = nn.Linear(KEEP, 256)
@@ -81,16 +81,19 @@ def read(test=0, extra=1, steps=4000, nets=3, batch=64, kind="look", noise=0.3, 
             with torch.autocast("cuda", torch.bfloat16): o = net(x).float()
             d = (o - goal[b]).abs(); l = d[:, :n].mean() + d[:batch - half, n:].mean(); opt.zero_grad(); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step(); sch.step()
         net.eval()
-        with torch.inference_mode(), torch.autocast("cuda", torch.bfloat16): pred = pred + torch.cat([net(look(torch.from_numpy(to[a:a + 128]).cuda())).float() for a in range(0, len(to), 128)]).cpu().numpy() / nets
+        with torch.inference_mode(), torch.autocast("cuda", torch.bfloat16): each.append(torch.cat([net(look(torch.from_numpy(to[a:a + 128]).cuda())).float() for a in range(0, len(to), 128)]).cpu().numpy())
         with torch.inference_mode(), torch.autocast("cuda", torch.bfloat16): b = torch.from_numpy(mine[::7]).cuda(); own = np.abs((net(look(b)).float() - goal[b]).cpu().numpy() * sc)[:, :5]
         print("net", k, f"on its own demos {np.median(own):.2f} degrees, loss", round(l.item(), 4), f"{time.time() - t:.0f} s", flush=True)
+    pred = np.mean(each, 0); split_up = (np.std(each, 0) * sc)[:, :5].mean(1); doubt = {int(k): float(split_up[e[to] == k].mean()) for k in tell}   # how much the networks disagree on a video, in degrees: needs no arm data
     pred = pred * sc + lo; pred[:, n:] += pred[:, :n]; full = np.flatnonzero(np.isin(st.ep, tell)); parts = []
     for k in dict.fromkeys(st.ep[full].tolist()):   # every third frame was read: fill in the others, then average over 5 frames (not the gripper)
         q = to[e[to] == k]; p = np.stack([np.interp(np.flatnonzero(st.ep == k), rows[q], pred[e[to] == k][:, c]) for c in range(2 * n)], 1); w = np.pad(p, ((2, 2), (0, 0)), "edge"); sm = np.stack([np.convolve(w[:, c], np.ones(5) / 5, "valid") for c in range(2 * n)], 1); sm[:, [5, 11]] = p[:, [5, 11]]; parts.append(sm)
     pred = np.concatenate(parts); y = np.concatenate([st.state, st.action], 1)[full]; err = np.abs(pred - y); part = np.concatenate([np.arange(k) / k for k in np.unique(st.ep[full], return_counts=True)[1]]); g = y[:, 11]; mid = (g.min() + g.max()) / 2
     print(f"{'with' if extra else 'without'} the extra runs, {len(tell)} demos without arm data: joints {np.median(err[:, :5]):.2f} degrees off in the median, 90 % under {np.quantile(err[:, :5], .9):.2f}; commands {np.median(err[:, 6:11]):.2f}, {np.quantile(err[:, 6:11], .9):.2f}; gripper {np.median(err[:, 11]):.2f}, open or closed right in {100 * np.mean((pred[:, 11] > mid) == (g > mid)):.1f} %")
     print("   by joint:", np.round(np.median(err[:, :5], 0), 2).tolist(), " mean by tenth of the demo:", [round(float(err[(part * 10).astype(int) == k][:, :5].mean()), 1) for k in range(10)], " by demo:", {int(k): round(float(err[st.ep[full] == k][:, :5].mean()), 1) for k in tell})
-    if not test: np.savez(D / "labels.npz", rows=full, state=pred[:, :n].astype(np.float32), action=pred[:, n:].astype(np.float32)); print("labels written for", len(full), "frames")
+    wrong = np.array([err[st.ep[full] == k][:, :5].mean() for k in tell]); d = np.array([doubt[int(k)] for k in tell]); bad = d > 2 * np.median(d)
+    print("   disagreement by demo:", {k: round(v, 2) for k, v in doubt.items()}, f" goes with the true error: correlation {np.corrcoef(d, wrong)[0, 1]:.2f}; over twice the median: {[int(k) for k in tell[bad]]}, error there {wrong[bad].mean() if bad.any() else 0:.1f}, elsewhere {wrong[~bad].mean():.1f}")
+    if not test: use = ~np.isin(st.ep[full], tell[bad]); np.savez(D / "labels.npz", rows=full[use], state=pred[use, :n].astype(np.float32), action=pred[use, n:].astype(np.float32), skip=tell[bad], doubt=d, demo=tell); print("labels written for", int(use.sum()), "frames, without demos", tell[bad].tolist())
 
 
 if __name__ == "__main__": see() if sys.argv[1] == "see" else read(**{k: type({**dict(zip(read.__code__.co_varnames, read.__defaults__))}[k])(v) for k, v in (a.split("=") for a in sys.argv[2:])})

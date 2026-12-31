@@ -126,3 +126,17 @@ No pi0.5 was trained on the DINOv2 labels, so whether the gripper difference mat
 **05:50, the reader taught on the arm's old attempts** (10,672 more pictures), tested on four of the twelve demos: 90 % under 16.4 degrees instead of 26.1 with the same network without them; the swing 11 instead of 18
 to 23. The median stays at 5.7 (7.5 without). On the 32 videos: 4.85 median, 90 % under 15.2. Even at the start of a demo, always the same pose, it is 5 degrees off, so the network is imprecise in itself. Next: a
 reader that locates points on the arm (averaged place over squares) instead of attention with learned questions. Compared on the same four demos.
+
+**06:09, the reader for the real arm works.** `Spots` in `arms.py` finds 48 points in each picture and works out the joints from where they are. On four of the twelve demos, never shown to it:
+
+| reader | joints, median | 90 % under | gripper right |
+|---|---|---|---|
+| attention, demos only | 7.5 degrees | 26.1 | 89.3 % |
+| attention, + the arm's old attempts | 5.7 | 16.4 | 95.2 % |
+| points, demos only | 4.0 | 24.8 | 88.3 % |
+| **points, + the arm's old attempts** | **2.2** | **9.1** | **96.8 %** |
+
+Settings were chosen on those four. On the 32 videos (taught on all twelve): **1.9 degrees in the median, 90 % under 9.9, gripper right in 96.5 %**. Three videos (2, 5, 14, all orange into the left bin) are read about
+10 degrees wrong on average. Could the reader know? Rule set before looking: leave out videos where its three networks disagree more than twice the usual amount. They disagree about equally everywhere, so none is
+left out and the three wrong ones stay in.
+`desk-label-few` (12 demos + 32 videos) starts on `train` after the baseline's second seed; `desk-lora-few` (12 demos) is training on `sim`. On two cameras a run takes about 3 h 20 min.
