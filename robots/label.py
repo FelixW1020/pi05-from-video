@@ -1,0 +1,50 @@
+"""Reads the arm's motion out of plain video, so that pi0.5 can learn from demos that come without arm data.
+
+  python -m robots.label DATASET [demos to test on]    PyTorch environment; needs run.sh targets DATASET few and all
+
+A small network looks at V-JEPA 2's features of a video now and a moment later and says which joint positions and commands belong to it. It is
+taught on the few demos that have arm data and then labels all other training demos. With a number of demos to test on, it only learns from the
+rest of the few and prints its error on those: that is how its settings were chosen. The true arm data of the labelled demos is read
+once, at the end, to report how good the labels are. Writes DATA/DATASET/labels.npz."""
+import sys, time
+import numpy as np, torch, torch.nn as nn
+from .cells import DATA, GAP, split
+from .data import Store
+
+
+class Reader(nn.Module):
+    def __init__(self, out, w=256, looks=2, layers=2):
+        super().__init__(); self.up = nn.Linear(1024, w); self.place = nn.Parameter(torch.randn(1, looks, 256, w) * .02); self.ask = nn.Parameter(torch.randn(1, 4, w) * .02)
+        self.net = nn.TransformerEncoder(nn.TransformerEncoderLayer(w, 4, 2 * w, 0.1, "gelu", batch_first=True, norm_first=True), layers); self.say = nn.Sequential(nn.LayerNorm(4 * w), nn.Linear(4 * w, out))
+    def forward(self, f):   # f: [batch, looks, 256 squares, 1024]
+        x = self.up(nn.functional.dropout(f, 0.2, self.training)) + self.place; x = torch.cat([self.ask.expand(len(f), -1, -1), x.flatten(1, 2)], 1); return self.say(self.net(x)[:, :4].flatten(1))
+
+
+def main(ds, test=0, steps=1500, nets=3, batch=48):
+    st, few = Store(ds, "all"), Store(ds, "few"); z = np.load(DATA / ds / "jepa_all_about.npz"); f = np.load(DATA / ds / "jepa_all.npy", mmap_mode="r"); at = np.full(len(st.ep), -1); at[z["rows"]] = np.arange(len(z["rows"]))
+    eps = np.array(split(ds)["few"]); learn = eps[:len(eps) - test] if test else eps; tell = eps[len(eps) - test:] if test else np.setdiff1d(split(ds)["all"], eps)
+    rows = np.flatnonzero(np.isin(st.ep, learn)); later = lambda i: np.minimum(i + 5 * GAP[ds], st.end[i] - 1); mem = {}
+    own = np.asarray(f[at[rows]], np.float32); m, s = own.mean((0, 1)), own.std((0, 1)); own = torch.from_numpy(((own - m) / s).astype(np.float16)); here = np.full(len(st.ep), -1); here[rows] = np.arange(len(rows))
+    y = np.concatenate([st.state, st.action], 1); lo, hi = y[rows].min(0), y[rows].max(0); sc = np.maximum(hi - lo, 1e-3); goal = torch.from_numpy((y - lo) / sc).float(); n = st.state.shape[1]; pred = 0; to = np.flatnonzero(np.isin(st.ep, tell))
+    for k in range(nets):
+        torch.manual_seed(k); r = np.random.default_rng(k); net = Reader(2 * n).cuda(); opt = torch.optim.AdamW(net.parameters(), 5e-4, weight_decay=0.05); sch = torch.optim.lr_scheduler.OneCycleLR(opt, 5e-4, steps, pct_start=0.1); t = time.time()
+        for i in range(steps):
+            b = r.choice(rows, batch); x = torch.stack([own[here[b]], own[here[later(b)]]], 1).cuda().float(); x = x + 0.3 * torch.randn_like(x)
+            with torch.autocast("cuda", torch.bfloat16): l = (net(x).float() - goal[b].cuda()).abs().mean()
+            opt.zero_grad(); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step(); sch.step()
+        net.eval(); out = []
+        for a in range(0, len(to), 128):
+            i = to[a:a + 128]; x = np.stack([np.asarray(f[at[i]], np.float32), np.asarray(f[at[later(i)]], np.float32)], 1); x = torch.from_numpy((x - m) / s).cuda()
+            with torch.inference_mode(), torch.autocast("cuda", torch.bfloat16): out.append(net(x).float().cpu().numpy())
+        pred = pred + np.concatenate(out) / nets; print("net", k, "error on its own demos", round(l.item(), 4), f"{time.time() - t:.0f} s", flush=True)
+    pred = pred * sc + lo
+    for e in np.unique(st.ep[to]):   # joints move smoothly: average over 5 neighbouring frames, grippers left as they are
+        j = np.flatnonzero(st.ep[to] == e); p = np.pad(pred[j], ((2, 2), (0, 0)), "edge"); sm = np.stack([np.convolve(p[:, c], np.ones(5) / 5, "valid") for c in range(p.shape[1])], 1)
+        keep = [c for c in range(2 * n) if ds == "aloha" and c % n in (6, 13)]; sm[:, keep] = pred[j][:, keep]; pred[j] = sm
+    err = np.abs(pred - y[to]); arm = [c for c in range(n) if not (ds == "aloha" and c in (6, 13))]; mean = np.abs(y[rows].mean(0) - y[to]); g = [c for c in range(n) if c not in arm]
+    print(f"{len(tell)} demos it had no arm data for: joint error, median {np.median(err[:, arm]):.4f}, 90 % under {np.quantile(err[:, arm], .9):.4f}; commands {np.median(err[:, [n + c for c in arm]]):.4f}, {np.quantile(err[:, [n + c for c in arm]], .9):.4f}   (always the average pose: {np.median(mean[:, arm]):.4f})")
+    if g: q = [n + c for c in g]; mid = (lo + hi)[q] / 2; print(f"   gripper command open or closed: right in {100 * np.mean((pred[:, q] > mid) == (y[to][:, q] > mid)):.1f} %")
+    if not test: np.savez(DATA / ds / "labels.npz", rows=to, state=pred[:, :n].astype(np.float32), action=pred[:, n:].astype(np.float32)); print("labels written for", len(to), "frames")
+
+
+if __name__ == "__main__": main(sys.argv[1], *map(int, sys.argv[2:]))

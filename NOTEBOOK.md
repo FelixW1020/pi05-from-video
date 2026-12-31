@@ -58,3 +58,12 @@ Room to gain is large: 11 of 100 with ten demos, 73 with arm data for all 45.
 takes it. Recorded motion after the lift looks like the baseline's and the demos' (same distance to the nearest demo, no standing still), so it misses the grip rather than doing something else. The prediction
 itself is learned well: 0.68 on squares that move, "nothing changes" scores 0.18. Learning to predict ten demos better does not make the robot better at the task.
 `aloha-watch-few` runs since 00:27 on the third machine; the second Meta-World pair waits behind it.
+
+**31 Dec 01:36, ALOHA `watch` at step 1,000: 4 of 50 against 5 of 50.** Lifts 20 against 12, touches 26 against 20, recorded error 0.374 against 0.393. Watching helps the arm find the cube a little, not finish.
+
+**31 Dec 01:45, third version, written down before any 4,000-step result of `watch` and before its own first run: `label`.** Predicting the future never says which command made it happen. So the arm data is read
+out of the video instead: a small network on V-JEPA 2 features learns joints and commands from the ten demos that have them, labels the other 35 videos, and pi0.5 gets the ordinary fine-tune on all 45. No
+prediction loss, same recipe. Settings of the small network are chosen on the ten demos only (taught on seven, tested on three); the true arm data of the 35 is used once, to report the label error.
+- **Pass:** as for `watch`: ALOHA, step 4,000, two training seeds, at least +15 points over ten demos alone, 95 % interval above 0.
+- **Not new:** labelling video with an inverse dynamics model is VPT's idea (OpenAI, 2022), and DreamGen (NVIDIA) does it for robot policies. New at most: V-JEPA 2 as the reader for pi0.5, from ten demos.
+- Three versions on one benchmark: with this many tries one can win by luck. Hence two seeds, and a last test on 100 starting positions no version has seen, for whichever is best.
