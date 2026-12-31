@@ -6,13 +6,25 @@ record. The reader learns joint positions from those and the few demos, and the 
 pi0.5 never trains on the extra runs.
 
   python -m robots.arms see             V-JEPA 2 on the extra runs, kept to 256 numbers a square     -> DATA/desk/arms_{base,wrist}.npy
-  python -m robots.arms read [test demos] [0 = without the extra runs]     as robots.label; writes DATA/desk/labels.npz when no demos are held back"""
+  python -m robots.arms read [test=4] [extra=0] [kind=spots] [noise=0.1]     as robots.label; writes DATA/desk/labels.npz when no demos are held back"""
 import subprocess, sys, time
 import numpy as np, torch, torch.nn as nn
 from .cells import DATA, DS, GAP, split
 from .data import Store
 from .jepa import FRAMES, MODEL, WIDTH, clip_rows
 from .label import Reader
+
+class Spots(nn.Module):
+    """Finds points on the arm in each picture and works out the joints from where they are: a place averaged over squares is finer than one square."""
+    def __init__(self, out, looks=4, w=256, points=48, drop=0.0):
+        super().__init__(); self.drop, self.points = drop, points; self.up = nn.Sequential(nn.Linear(KEEP, w), nn.GELU()); self.mix = nn.ModuleList([nn.Conv2d(w, w, 3, padding=1) for _ in range(2)]); self.view = nn.Parameter(torch.zeros(looks, w, 1, 1))
+        self.where = nn.Conv2d(w, points, 1); self.what = nn.Linear(w, 8); g = torch.linspace(-1, 1, 16); self.register_buffer("xy", torch.stack(torch.meshgrid(g, g, indexing="ij"), -1).view(256, 2))
+        self.say = nn.Sequential(nn.Linear(looks * points * 10, 768), nn.GELU(), nn.Dropout(0.1), nn.Linear(768, 768), nn.GELU(), nn.Linear(768, out))
+    def forward(self, f):   # [batch, looks, 256 squares, KEEP]
+        b, v = f.shape[:2]; x = self.up(nn.functional.dropout(f, self.drop, self.training)).transpose(2, 3).reshape(b, v, -1, 16, 16) + self.view; x = x.flatten(0, 1)
+        for m in self.mix: x = x + nn.functional.gelu(m(x))
+        a = self.where(x).flatten(2).float().softmax(-1); p = a @ self.xy; q = self.what(torch.einsum("bpc,bdc->bpd", a.to(x.dtype), x.flatten(2))); return self.say(torch.cat([p.to(q.dtype), q], -1).reshape(b, -1))
+
 
 D, CAMS, KEEP, SKIP, JUMP = DATA / "desk", {"base": "", "wrist": "_wrist"}, 256, 6, 12
 
@@ -47,7 +59,7 @@ def see():
     np.savez(D / "arms.npz", state=np.concatenate(state), start=np.concatenate(start))
 
 
-def read(test=0, extra=1, steps=4000, nets=3, batch=64):
+def read(test=0, extra=1, steps=4000, nets=3, batch=64, kind="look", noise=0.3, rate=5e-4):
     st = Store("desk", "all"); z = np.load(D / "jepa_all_about.npz"); rows, true = z["rows"], np.concatenate([st.state, st.action - st.state], 1); n = 6
     few = np.array(split("desk")["few"]); learn, tell = (few[:-test], few[-test:]) if test else (few, np.setdiff1d(split("desk")["all"], few))
     F = []
@@ -61,14 +73,17 @@ def read(test=0, extra=1, steps=4000, nets=3, batch=64):
     known = np.concatenate([mine, more]); lo, hi = y[known].min(0), y[known].max(0); lo[n:], hi[n:] = y[mine][:, n:].min(0), y[mine][:, n:].max(0); sc = np.maximum(hi - lo, 1e-3)
     goal = torch.from_numpy((y - lo) / sc).cuda().float(); later = torch.from_numpy(later).cuda(); to = np.flatnonzero(np.isin(e, tell)); pred = 0; look = lambda b: torch.stack([f[j] for f in F for j in (b, later[b])], 1).float()
     for k in range(nets):
-        torch.manual_seed(k); r = np.random.default_rng(k); net = Reader(2 * n, 256, looks=4); net.up = nn.Linear(KEEP, 256); net = net.cuda(); opt = torch.optim.AdamW(net.parameters(), 5e-4, weight_decay=0.05); sch = torch.optim.lr_scheduler.OneCycleLR(opt, 5e-4, steps, pct_start=0.1); t = time.time()
+        torch.manual_seed(k); r = np.random.default_rng(k); net = Spots(2 * n) if kind == "spots" else Reader(2 * n, 256, looks=4)
+        if kind != "spots": net.up = nn.Linear(KEEP, 256)
+        net = net.cuda(); opt = torch.optim.AdamW(net.parameters(), rate, weight_decay=0.05); sch = torch.optim.lr_scheduler.OneCycleLR(opt, rate, steps, pct_start=0.1); t = time.time()
         for i in range(steps):
-            half = batch // 2 if extra else 0; b = torch.from_numpy(np.concatenate([r.choice(mine, batch - half), r.choice(more, half) if half else more[:0]])).cuda(); x = look(b); x = x + 0.3 * torch.randn_like(x)
+            half = batch // 2 if extra else 0; b = torch.from_numpy(np.concatenate([r.choice(mine, batch - half), r.choice(more, half) if half else more[:0]])).cuda(); x = look(b); x = x + noise * torch.randn_like(x)
             with torch.autocast("cuda", torch.bfloat16): o = net(x).float()
             d = (o - goal[b]).abs(); l = d[:, :n].mean() + d[:batch - half, n:].mean(); opt.zero_grad(); l.backward(); nn.utils.clip_grad_norm_(net.parameters(), 1.0); opt.step(); sch.step()
         net.eval()
         with torch.inference_mode(), torch.autocast("cuda", torch.bfloat16): pred = pred + torch.cat([net(look(torch.from_numpy(to[a:a + 128]).cuda())).float() for a in range(0, len(to), 128)]).cpu().numpy() / nets
-        print("net", k, "loss", round(l.item(), 4), f"{time.time() - t:.0f} s", flush=True)
+        with torch.inference_mode(), torch.autocast("cuda", torch.bfloat16): b = torch.from_numpy(mine[::7]).cuda(); own = np.abs((net(look(b)).float() - goal[b]).cpu().numpy() * sc)[:, :5]
+        print("net", k, f"on its own demos {np.median(own):.2f} degrees, loss", round(l.item(), 4), f"{time.time() - t:.0f} s", flush=True)
     pred = pred * sc + lo; pred[:, n:] += pred[:, :n]; full = np.flatnonzero(np.isin(st.ep, tell)); parts = []
     for k in dict.fromkeys(st.ep[full].tolist()):   # every third frame was read: fill in the others, then average over 5 frames (not the gripper)
         q = to[e[to] == k]; p = np.stack([np.interp(np.flatnonzero(st.ep == k), rows[q], pred[e[to] == k][:, c]) for c in range(2 * n)], 1); w = np.pad(p, ((2, 2), (0, 0)), "edge"); sm = np.stack([np.convolve(w[:, c], np.ones(5) / 5, "valid") for c in range(2 * n)], 1); sm[:, [5, 11]] = p[:, [5, 11]]; parts.append(sm)
@@ -78,4 +93,4 @@ def read(test=0, extra=1, steps=4000, nets=3, batch=64):
     if not test: np.savez(D / "labels.npz", rows=full, state=pred[:, :n].astype(np.float32), action=pred[:, n:].astype(np.float32)); print("labels written for", len(full), "frames")
 
 
-if __name__ == "__main__": see() if sys.argv[1] == "see" else read(*map(int, sys.argv[2:]))
+if __name__ == "__main__": see() if sys.argv[1] == "see" else read(**{k: type({**dict(zip(read.__code__.co_varnames, read.__defaults__))}[k])(v) for k, v in (a.split("=") for a in sys.argv[2:])})

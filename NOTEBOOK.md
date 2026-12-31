@@ -113,3 +113,16 @@ position) only from the few demos. pi0.5 never trains on those runs. This change
 Some of those runs were on the 12 `fresh` test layouts. Only poses are learned from them, and nothing of them reaches pi0.5, but it is said here so that it can be weighed.
 
 **05:03, final test on the 100 unseen positions, `label` seed 1: 45 of 100** (seed 0: 46; 10-demo baseline seed 0: 9), +36 points [+26, +47] against that baseline, won 39, lost 3. Baseline seed 1 follows around 06:40.
+
+**05:50, does the reader need V-JEPA 2? No, not for the joints.** The same reader on DINOv2 (single pictures, same 16 x 16 squares), ALOHA, the same 35 videos:
+
+| features | joints, median | 90 % under | gripper open or closed |
+|---|---|---|---|
+| V-JEPA 2 | 0.0278 rad | 0.109 | 96.6 % |
+| DINOv2 | 0.0285 rad | 0.103 | 94.0 % |
+
+No pi0.5 was trained on the DINOv2 labels, so whether the gripper difference matters for the success rate is open. The claim is about plain video, not about V-JEPA.
+
+**05:50, the reader taught on the arm's old attempts** (10,672 more pictures), tested on four of the twelve demos: 90 % under 16.4 degrees instead of 26.1 with the same network without them; the swing 11 instead of 18
+to 23. The median stays at 5.7 (7.5 without). On the 32 videos: 4.85 median, 90 % under 15.2. Even at the start of a demo, always the same pose, it is 5 degrees off, so the network is imprecise in itself. Next: a
+reader that locates points on the arm (averaged place over squares) instead of attention with learned questions. Compared on the same four demos.
