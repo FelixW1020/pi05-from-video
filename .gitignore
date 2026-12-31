@@ -1,0 +1,8 @@
+__pycache__/
+.venv/
+data/
+runs/
+*.npz
+*.wav
+.DS_Store
+logs/

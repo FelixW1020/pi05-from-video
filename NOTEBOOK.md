@@ -1,0 +1,30 @@
+# Notebook: pi0.5 that learns what comes next
+
+## Goal
+Teach pi0.5 to predict what V-JEPA 2 will see a moment later while it learns a task, and get a robot that needs fewer demos. One change against the ordinary fine-tune.
+Deliverable: the training code, the result, and a video of the arm beside what the model expects to see.
+
+## Not new, and whose it is
+- JEPA-WAM (arXiv 2608.09381): V-JEPA prediction on pi0.5, during training only. The closest work.
+- PLaW-VLA (2610.12285), V-JEPA Policy (2609.37250), VLA-JEPA (in LeRobot): relatives.
+- open-pi1 (TaraT): a small robot model with V-JEPA 2 prediction, one-change test, 22.6 to 33.0 %. The post that started this project. Tip taken from it: each guess starts from its
+  own piece of the picture.
+- What I have not seen elsewhere in a quick search: the one-change test of pi0.5 with 10 demos, or on a real SO-101.
+
+## Design (30 Dec 2026)
+- pi0.5 cuts a picture into 16 x 16 squares and V-JEPA 2 (ViT-L, 256 px) has the same 16 x 16. A small head (3 M weights) reads pi0.5's last layer at each square and predicts V-JEPA 2's
+  features of that square later on: 1 s for ALOHA, 0.4 s for Meta-World (its demos last about 1.3 s). The instruction is in the same layer, so the prediction may depend on it.
+- Target: V-JEPA 2, frozen, on the 8 pictures up to the later moment, so movement is in it. Features are standardised per channel over the training frames.
+- Loss: 1 - cosine, half the weight spread evenly, half on the squares that change. Its weight in the total is set by a rule fixed below, before any success rate is seen.
+- When the robot runs, the head is gone: same model, same speed as pi0.5.
+- Known roughness: openpi turns and crops training pictures a little (up to 5 degrees, 5 %), the targets are of the unturned picture. The shift stays under about one square.
+- Same start, same order of training frames, same noise, same recipe (4,000 steps, batch 32, LoRA) as the baselines in pi05-robots. Test: with the loss weight at 0 the update is openpi's.
+
+## Rules, written before any run
+- **Weight:** measured on the trained parts of the picture and text layers, the prediction's gradient should be about as large as the action loss's, at the baseline's step 1000. One value for
+  all datasets, rounded to one digit. Not tuned on success.
+- **Baselines (already run, seed 0):** ALOHA cube hand-over with 10 demos 11 of 100; Meta-World five tasks with 10 demos each 52 of 100.
+- **Pass:** at step 4,000, the same 100 starting positions, two training seeds each for both sides: mean over the two simulators at least +10 points, 95 % interval of the paired
+  difference above 0, and neither simulator more than 5 points worse. Anything else is reported as not passed.
+- **Control, if it passes:** `now`, the same loss predicting the present instead of the future. If that does as well, the future is not what helps, and the claim changes.
+- Only after a pass: the desk demos, then the real arm on the 12 `fresh` layouts.
