@@ -156,3 +156,7 @@ positions resampled, seeds averaged). The bar was +15 with the interval above 0.
 
 **06:41, the reader with the robot's own tries (ALOHA), three held-back demos:** 0.0252 rad in the median, 90 % under 0.130, gripper right in 97.7 %, against 0.0293, 0.150 and 96.8 % for `label`'s reader. A gain, not a clear
 one: the largest errors stay at the right wrist's roll (0.09 to 0.12), which the camera from above hardly shows. **Not trained on, by the rule above.** The version `points` ends here; seeds 7,000 to 7,099 stay unused.
+
+**08:25, the baseline's second seed on the original starting positions** (10 demos, `aloha-lora-few-s1`): 14 % of 50 at step 1000, 6 % of 50 at step 2000, 5 of 100 at the end. The first seed ended at 11, `label` at 39 and 35. More training does
+not help it: ten demos are too few.
+**08:22, `desk-lora-few` is finished** (3 h 32 min). `desk-label-few` is halfway, done about 10:00.
