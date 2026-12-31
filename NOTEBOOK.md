@@ -104,3 +104,10 @@ itself: with the true joints it differs from the recording by 0.31 of 255 a pixe
 
 **04:53, ALOHA `label`, seed 1, step 4,000: 35 of 100** (seed 0: 39; baseline seed 0: 11), +24 points [+14, +34] against that baseline, won 27, lost 3. The weak start of seed 1 (6 of 50 at step 1,000) was gone by
 step 4,000. The preset rule compares with both baseline seeds; the second one is training. Its unseen positions are being scored now. `desk-lora-few` (12 desk demos, real arm) is training on `sim`.
+
+**05:00, sharper pictures do not help the reader on the real arm:** 384 x 384 without cropping, taught on eight desk demos, read on four: 5.30 degrees in the median, 90 % under 24.0. At 256 it was 5.33 and 24.3.
+**Why it fails:** the poses. In the four test demos the nearest pose the reader had been shown is 1 to 10 degrees away at first and **20 to 35 degrees away while the arm swings to the bin**, which is where the
+error peaks. Eight or twelve demos do not cover the arm's poses. ALOHA's demos resemble each other more.
+**Next, `arms.py`:** the arm's own earlier runs with ACT and FLUX (`eval_*`, same cameras, most of them failures) have the joints on record. The reader learns positions from them; the commands (as a step from the
+position) only from the few demos. pi0.5 never trains on those runs. This changes the claim for the real arm: "12 demos, 32 plain videos, and a reader taught on the arm's own old attempts".
+Some of those runs were on the 12 `fresh` test layouts. Only poses are learned from them, and nothing of them reaches pi0.5, but it is said here so that it can be weighed.
