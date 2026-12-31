@@ -28,3 +28,14 @@ Deliverable: the training code, the result, and a video of the arm beside what t
   difference above 0, and neither simulator more than 5 points worse. Anything else is reported as not passed.
 - **Control, if it passes:** `now`, the same loss predicting the present instead of the future. If that does as well, the future is not what helps, and the claim changes.
 - Only after a pass: the desk demos, then the real arm on the 12 `fresh` layouts.
+
+## Log
+**30 Dec 23:43, loss weight fixed at 0.1.** Median gradient size on the picture encoder and the text part's LoRA, at the ordinary fine-tune's step 1000, after training only the head for 200 steps
+(`robots/balance.py`): ALOHA action 0.0252, prediction 0.301, equal at weight 0.084; Meta-World 0.0318 and 0.218, equal at 0.15. Middle of the two (geometric), one digit: 0.1 for both.
+
+**Mistakes on the way**
+- The first test of "the prediction teaches pi0.5's own weights" failed because the tiny test model had no LoRA at all, so nothing was there to change. The test now has some, and also checks
+  that frozen weights stay frozen.
+- The balance measurement failed three times: frozen weights kept in 32 bits (GPU full), an underscore name not imported, and the model compiled into the program as a constant (28 GB of ordinary memory).
+- Checked again because of a fault found in pi05-robots (black Meta-World pictures when several tasks are open in one program): the baseline's evaluator opens one task at a time. It is run
+  once more with a guard that stops on a black picture.

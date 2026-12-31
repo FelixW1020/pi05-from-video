@@ -41,7 +41,7 @@ ACT = dict(batch=8, steps=100_000, saves=(25_000, 50_000, 100_000), lr=1e-5)   #
 
 # The prediction: how many recorded steps ahead (ALOHA 1 s, Meta-World 0.4 s, SO-101 1 s), the spacing of the 8 pictures V-JEPA looks at, the loss weight.
 AHEAD = dict(aloha=50, metaworld=32, so101=30); GAP = dict(aloha=3, metaworld=2, so101=2)
-WEIGHT = float(os.environ.get("JEPA_WEIGHT", 0.01))
+WEIGHT = float(os.environ.get("JEPA_WEIGHT", 0.1))
 
 
 def name(ds, policy, count): return f"{ds}-{policy}-{count}"
