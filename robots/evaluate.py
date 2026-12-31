@@ -13,6 +13,7 @@ from .metrics import errors
 
 PYTHON = {"libero": os.path.expanduser("~/sim38/bin/python")}
 WORKERS = int(os.environ.get("SIM_WORKERS", 6)); SMALL = os.environ.get("ROBOTS_REHEARSE")
+NEW = "_new" if os.environ.get("ROBOTS_NEW") else ""   # the final test: finished policies only, on 100 starting positions nothing was tested on before
 
 
 class Server:
@@ -69,14 +70,14 @@ def jobs(cell, step, last):
     for j in range(n):
         t = j % len(text)
         env_task = {"libero": text[t].replace(" ", "_"), "metaworld": {v: k for k, v in d.get("tasks", {}).items()}.get(text[t])}.get(ds, ds)
-        seed = j // len(text) + (0 if ds == "libero" else 1000)
-        out.append(dict(id=f"{cell}/{step}/{j}", n=j, env=ds, task=env_task, seed=seed, steps=d["steps"], run=run, prompt=d.get("prompt") or text[t], task_index=st.names[t],
-                        video=str(RUNS / "videos" / cell / f"{step}_{j}.mp4") if last and j < 10 else None))
+        seed = j // len(text) + (0 if ds == "libero" else 6000 if NEW else 1000)
+        out.append(dict(id=f"{cell}/{step}{NEW}/{j}", n=j, env=ds, task=env_task, seed=seed, steps=d["steps"], run=run, prompt=d.get("prompt") or text[t], task_index=st.names[t],
+                        video=str(RUNS / "videos" / cell / f"{step}{NEW}_{j}.mp4") if last and j < 10 else None))
     return out
 
 
 def rollouts(server, cell, step, last):
-    js = jobs(cell, step, last); f = RUNS / "jobs" / cell / f"{step}.jsonl"; out = RUNS / "rollouts" / cell / f"{step}.jsonl"
+    js = jobs(cell, step, last); f = RUNS / "jobs" / cell / f"{step}{NEW}.jsonl"; out = RUNS / "rollouts" / cell / f"{step}{NEW}.jsonl"
     for p in (f, out): p.parent.mkdir(parents=True, exist_ok=True)
     f.write_text("\n".join(map(json.dumps, js)))
     py = PYTHON.get(js[0]["env"], os.environ.get("SIM_PYTHON", os.path.expanduser("~/robots-env/bin/python")))
@@ -99,19 +100,19 @@ def main():
         left = 0
         for cell in cells:
             ds, pol, _ = parse(cell); r = recipe(pol)
-            for step in r["saves"]:
-                path, last = RUNS / "ckpt" / cell / str(step), step == r["steps"]; mark = RUNS / "done" / f"{cell}-{step}"
-                tries = RUNS / "trouble" / f"{cell}-{step}"
+            for step in r["saves"][-1:] if NEW else r["saves"]:
+                path, last = RUNS / "ckpt" / cell / str(step), step == r["steps"]; mark = RUNS / "done" / f"{cell}-{step}{NEW}"
+                tries = RUNS / "trouble" / f"{cell}-{step}{NEW}"
                 if mark.exists() or (tries.exists() and tries.read_text().count("\n--\n") >= 3): continue
                 left += not (RUNS / "failed" / cell).exists()
                 if not (path / "DONE").exists(): continue
                 try:
                     t = time.time(); server.engine = None; server.engine = eng = Engine(cell, path)
-                    e = recorded(eng, cell, RUNS / "recorded" / cell / f"{step}.json"); t1 = time.time(); s = rollouts(server, cell, step, last) if DS[ds]["steps"] else (None, 0)
-                    print(f"{cell} {step}: recorded error {e['hold']['nrmse']:.3f}, success {s[0]} of {s[1]}, {t1 - t:.0f} s + {time.time() - t1:.0f} s", flush=True)
+                    e = dict(hold=dict(nrmse=float("nan"))) if NEW else recorded(eng, cell, RUNS / "recorded" / cell / f"{step}.json"); t1 = time.time(); s = rollouts(server, cell, step, last) if DS[ds]["steps"] else (None, 0)
+                    print(f"{cell} {step}{NEW}: recorded error {e['hold']['nrmse']:.3f}, success {s[0]} of {s[1]}, {t1 - t:.0f} s + {time.time() - t1:.0f} s", flush=True)
                     mark.parent.mkdir(parents=True, exist_ok=True); mark.touch()
                     if pol == "full" and not last: (path / "trained.npz").unlink()
-                except Exception: traceback.print_exc(); log = RUNS / "trouble" / f"{cell}-{step}"; log.parent.mkdir(parents=True, exist_ok=True); log.open("a").write(traceback.format_exc()[-1500:] + "\n--\n"); time.sleep(20)
+                except Exception: traceback.print_exc(); log = RUNS / "trouble" / f"{cell}-{step}{NEW}"; log.parent.mkdir(parents=True, exist_ok=True); log.open("a").write(traceback.format_exc()[-1500:] + "\n--\n"); time.sleep(20)
         if not left: break
         time.sleep(5)
     os._exit(0)

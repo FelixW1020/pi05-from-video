@@ -88,3 +88,8 @@ original video at 384 x 384. Settings are compared on the 12 demos only (eight t
 
 **31 Dec 03:27, ALOHA `label`:** seed 0 at step 2,000 again 16 of 50 against 5 (+22 [+8, +36]). **Seed 1 at step 1,000: 6 of 50** (baseline seed 0: 5). Ten points between two seeds of the same recipe, so one run
 proves little. The second seed of the baseline runs next. *Next lever:* better labels; the reader gets ALOHA's 480 x 640 pictures at 384 x 384 as well.
+
+**31 Dec 04:23, ALOHA `label`, seed 0, step 4,000: 39 of 100 against 11**, +28 points [+17, +39], won 33, lost 5 (all 45 demos with true arm data: 73). Seed 1 at step 2,000: 14 of 50 against 5 (baseline seed 0).
+**Version frozen here** (`label`, reader at 256 x 256, step 4,000) for the final test, before looking at it: 100 starting positions with simulator seeds 6,000 to 6,099, used by nothing so far, for `label` seeds 0
+and 1, the 10-demo baseline seeds 0 and 1, and all 45 demos. The sharper reader on ALOHA is a separate question and will not be scored on these positions.
+**No Meta-World for `label`:** 10 demos a task give 52 of 100 and all 43 give 59, so the rule's 15 points cannot be reached there. That is a limit of the claim: one simulated task so far, then the real arm.
