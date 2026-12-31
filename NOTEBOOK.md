@@ -72,3 +72,6 @@ prediction loss, same recipe. Settings of the small network are chosen on the te
 gain 19 for the pass mark.
 **Reader, taught on seven of the ten demos, tested on the other three:** joints off by 0.029 rad in the median (always the average pose: 0.136), 90 % under 0.148; gripper open or closed right in 96.8 %.
 First try of its settings, nothing tuned.
+
+**31 Dec 02:10, labels for the 35 videos.** Reader taught on all ten demos. Against the true arm data, used here for the first time: joints 0.028 rad in the median, 90 % under 0.109, commands the same;
+grippers right in 96.6 %. Worst joints: the right wrist (0.06 to 0.08). `aloha-label-few` training since 02:10. *Lost time:* on the shared machine the reader filled the memory and swapped for 12 minutes.
