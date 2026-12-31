@@ -101,3 +101,6 @@ future did not help pi0.5 here with 10 demos, on either simulator. No second see
 
 **04:47, `replay.py`:** the simulated arms set to the joints read from a video, frame by frame, beside that video. Demo 25, whose joint error (0.045 rad on average) is the median of the 35. Check of the playback
 itself: with the true joints it differs from the recording by 0.31 of 255 a pixel. For the film.
+
+**04:53, ALOHA `label`, seed 1, step 4,000: 35 of 100** (seed 0: 39; baseline seed 0: 11), +24 points [+14, +34] against that baseline, won 27, lost 3. The weak start of seed 1 (6 of 50 at step 1,000) was gone by
+step 4,000. The preset rule compares with both baseline seeds; the second one is training. Its unseen positions are being scored now. `desk-lora-few` (12 desk demos, real arm) is training on `sim`.
