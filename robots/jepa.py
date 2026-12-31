@@ -4,11 +4,12 @@ pi0.5 cuts a picture into 16 x 16 squares and so does V-JEPA 2. A small head rea
 features of that square `AHEAD` steps later. The head is thrown away after training.
 
   python -m robots.jepa DATASET WHICH     writes DATA/DATASET/jepa_WHICH.{npy,npz}: V-JEPA 2 (frozen) on every training frame. PyTorch environment."""
-import dataclasses, sys, time
+import dataclasses, os, sys, time
 import numpy as np
 from .cells import AHEAD, DATA, DS, EVERY, GAP
 
 MODEL, FRAMES, WIDTH = "facebook/vjepa2-vitl-fpc64-256", 8, 1024
+SIZE = int(os.environ.get("JEPA_SIZE", 256)); TAG = "" if SIZE == 256 else str(SIZE)   # larger pictures for reading an arm precisely; positions in V-JEPA 2 are rotary, so it takes them
 
 
 # ---------- targets ----------
@@ -22,21 +23,21 @@ def make(ds, which, cam=None, batch=24):
     from transformers import VJEPA2Model
     from .data import Store
     st = Store(ds, which); idx = st.index; idx = idx[(idx - st.start[idx]) % EVERY.get(ds, 1) == 0]; first = next(iter(st.img)); cam = cam or first; which += "" if cam == first else "_" + cam; im = st.img[cam]; out = DATA / ds
-    net = VJEPA2Model.from_pretrained(MODEL, dtype=torch.float16, attn_implementation="sdpa").cuda().eval()
+    net = VJEPA2Model.from_pretrained(MODEL, dtype=torch.float16, attn_implementation="sdpa", crop_size=SIZE).cuda().eval(); cells = (SIZE // 16) ** 2
     mean, std = (torch.tensor(v, device="cuda").view(1, 1, 3, 1, 1) for v in ([.485, .456, .406], [.229, .224, .225]))
-    f = np.lib.format.open_memmap(out / f"jepa_{which}.npy", "w+", np.float16, (len(idx), 256, WIDTH)); t = time.time()
+    f = np.lib.format.open_memmap(out / f"jepa{TAG}_{which}.npy", "w+", np.float16, (len(idx), cells, WIDTH)); t = time.time()
     s1 = s2 = 0
     for a in range(0, len(idx), batch):
         r = clip_rows(st.start[idx[a:a + batch]], idx[a:a + batch], GAP[ds]); u, back = np.unique(r, return_inverse=True)
         x = torch.from_numpy(np.asarray(im[u])).cuda().permute(0, 3, 1, 2).float() / 255
-        x = F.interpolate(x, (256, 256), mode="bicubic", antialias=True).clamp(0, 1)[torch.from_numpy(back.reshape(r.shape)).cuda()]
+        x = F.interpolate(x, (SIZE, SIZE), mode="bicubic", antialias=True).clamp(0, 1)[torch.from_numpy(back.reshape(r.shape)).cuda()]
         with torch.inference_mode(): y = net.get_vision_features(((x - mean) / std).half())
-        y = y.view(len(r), FRAMES // 2, 256, WIDTH)[:, -1].float()   # the newest two pictures' squares, seen in the light of the six before
+        y = y.view(len(r), FRAMES // 2, cells, WIDTH)[:, -1].float()   # the newest two pictures' squares, seen in the light of the six before
         assert torch.isfinite(y).all(); f[a:a + len(r)] = y.cpu().numpy().astype(np.float16)
         s1 = s1 + y.double().mean(1).sum(0); s2 = s2 + (y.double() ** 2).mean(1).sum(0)
     f.flush(); m = (s1 / len(idx)).cpu().numpy(); sd = np.sqrt((s2 / len(idx)).cpu().numpy() - m ** 2)
-    np.savez(out / f"jepa_{which}_about.npz", rows=idx, mean=m.astype(np.float32), std=sd.astype(np.float32), ahead=AHEAD[ds], gap=GAP[ds])
-    print(ds, which, len(idx), "frames", f"{time.time() - t:.0f} s,", f"{(out / f'jepa_{which}.npy').stat().st_size / 1e9:.1f} GB")
+    np.savez(out / f"jepa{TAG}_{which}_about.npz", rows=idx, mean=m.astype(np.float32), std=sd.astype(np.float32), ahead=AHEAD[ds], gap=GAP[ds])
+    print(ds, which, len(idx), "frames", f"{time.time() - t:.0f} s,", f"{(out / f'jepa{TAG}_{which}.npy').stat().st_size / 1e9:.1f} GB")
 
 
 class Future:

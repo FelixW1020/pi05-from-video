@@ -10,18 +10,19 @@ import sys, time
 import numpy as np, torch, torch.nn as nn
 from .cells import DATA, DS, EVERY, GAP, split
 from .data import Store
+from .jepa import TAG
 
 
 class Reader(nn.Module):
-    def __init__(self, out, w=256, looks=2, layers=2):
-        super().__init__(); self.up = nn.Linear(1024, w); self.place = nn.Parameter(torch.randn(1, looks, 256, w) * .02); self.ask = nn.Parameter(torch.randn(1, 4, w) * .02)
+    def __init__(self, out, cells=256, w=256, looks=2, layers=2):
+        super().__init__(); self.up = nn.Linear(1024, w); self.place = nn.Parameter(torch.randn(1, looks, cells, w) * .02); self.ask = nn.Parameter(torch.randn(1, 4, w) * .02)
         self.net = nn.TransformerEncoder(nn.TransformerEncoderLayer(w, 4, 2 * w, 0.1, "gelu", batch_first=True, norm_first=True), layers); self.say = nn.Sequential(nn.LayerNorm(4 * w), nn.Linear(4 * w, out))
     def forward(self, f):   # f: [batch, looks, 256 squares, 1024]
         x = self.up(nn.functional.dropout(f, 0.2, self.training)) + self.place; x = torch.cat([self.ask.expand(len(f), -1, -1), x.flatten(1, 2)], 1); return self.say(self.net(x)[:, :4].flatten(1))
 
 
 def main(ds, test=0, steps=1500, nets=3, batch=48):
-    st, few = Store(ds, "all"), Store(ds, "few"); z = np.load(DATA / ds / "jepa_all_about.npz"); cams = [""] + ["_" + c for c in list(st.img)[1:]]; F = [np.load(DATA / ds / f"jepa_all{c}.npy", mmap_mode="r") for c in cams]; at = np.full(len(st.ep), -1); at[z["rows"]] = np.arange(len(z["rows"]))
+    st, few = Store(ds, "all"), Store(ds, "few"); z = np.load(DATA / ds / f"jepa{TAG}_all_about.npz"); cams = [""] + ["_" + c for c in list(st.img)[1:]]; F = [np.load(DATA / ds / f"jepa{TAG}_all{c}.npy", mmap_mode="r") for c in cams]; at = np.full(len(st.ep), -1); at[z["rows"]] = np.arange(len(z["rows"]))
     eps = np.array(split(ds)["few"]); learn = eps[:len(eps) - test] if test else eps; tell = eps[len(eps) - test:] if test else np.setdiff1d(split(ds)["all"], eps)
     rows = np.flatnonzero(np.isin(st.ep, learn) & (at >= 0)); every = EVERY.get(ds, 1); jump = -(-5 * GAP[ds] // every) * every; final = lambda i: st.end[i] - 1 - (st.end[i] - 1 - st.start[i]) % every
     later = lambda i: np.minimum(i + jump, final(i))
@@ -33,7 +34,7 @@ def main(ds, test=0, steps=1500, nets=3, batch=48):
     look = lambda i: np.concatenate([np.stack([(np.asarray(f[at[j]], np.float32) - m) / q for j in (i, later(i))], 1) for f, m, q in zip(F, M, Q)], 1); here = np.full(len(st.ep), -1); here[rows] = np.arange(len(rows))
     y = np.concatenate([st.state, st.action], 1); lo, hi = y[rows].min(0), y[rows].max(0); sc = np.maximum(hi - lo, 1e-3); goal = torch.from_numpy((y - lo) / sc).float(); n = st.state.shape[1]; pred = 0; full = np.flatnonzero(np.isin(st.ep, tell)); to = full[at[full] >= 0]
     for k in range(nets):
-        torch.manual_seed(k); r = np.random.default_rng(k); net = Reader(2 * n, looks=2 * len(F)).cuda(); opt = torch.optim.AdamW(net.parameters(), 5e-4, weight_decay=0.05); sch = torch.optim.lr_scheduler.OneCycleLR(opt, 5e-4, steps, pct_start=0.1); t = time.time()
+        torch.manual_seed(k); r = np.random.default_rng(k); net = Reader(2 * n, F[0].shape[1], looks=2 * len(F)).cuda(); opt = torch.optim.AdamW(net.parameters(), 5e-4, weight_decay=0.05); sch = torch.optim.lr_scheduler.OneCycleLR(opt, 5e-4, steps, pct_start=0.1); t = time.time()
         for i in range(steps):
             b = r.choice(rows, batch); x = torch.stack([o[here[j]] for o in own for j in (b, later(b))], 1).cuda().float(); x = x + 0.3 * torch.randn_like(x)
             with torch.autocast("cuda", torch.bfloat16): l = (net(x).float() - goal[b].cuda()).abs().mean()
