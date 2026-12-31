@@ -53,3 +53,8 @@ Room to gain is large: 11 of 100 with ten demos, 73 with arm data for all 45.
 - **Pass:** ALOHA, step 4,000, 100 starting positions, two training seeds: at least +15 points over the ordinary fine-tune on ten demos, 95 % interval above 0. `jepa` (ten demos, no video) is the control that
   shows whether the video or the loss itself did it.
 - Related: VLA-JEPA pretrains on human video with V-JEPA targets. Here the video is of the same task and robot.
+
+**31 Dec 00:52, ALOHA `jepa` at step 2,000: 0 of 50 against 5 of 50**, -10 points [-18, -2] on the same starting positions. It touches (29 / 26) and lifts (17 / 18) the cube as often, the second hand never
+takes it. Recorded motion after the lift looks like the baseline's and the demos' (same distance to the nearest demo, no standing still), so it misses the grip rather than doing something else. The prediction
+itself is learned well: 0.68 on squares that move, "nothing changes" scores 0.18. Learning to predict ten demos better does not make the robot better at the task.
+`aloha-watch-few` runs since 00:27 on the third machine; the second Meta-World pair waits behind it.
