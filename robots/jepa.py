@@ -9,7 +9,7 @@ import numpy as np
 from .cells import AHEAD, DATA, DS, EVERY, GAP
 
 MODEL, FRAMES, WIDTH = "facebook/vjepa2-vitl-fpc64-256", 8, 1024
-SIZE = int(os.environ.get("JEPA_SIZE", 256)); TAG = "" if SIZE == 256 else str(SIZE)   # larger pictures for reading an arm precisely; positions in V-JEPA 2 are rotary, so it takes them
+SIZE = int(os.environ.get("JEPA_SIZE", 256)); EYES = os.environ.get("EYES", "vjepa2"); TAG = ("" if EYES == "vjepa2" else EYES) + ("" if SIZE == 256 else str(SIZE))   # larger pictures for reading an arm precisely; positions in V-JEPA 2 are rotary, so it takes them
 
 
 # ---------- targets ----------
@@ -18,13 +18,24 @@ def clip_rows(start, i, gap):
     return np.maximum(np.asarray(i)[:, None] - gap * np.arange(FRAMES - 1, -1, -1), np.asarray(start)[:, None])
 
 
+def dinov2():
+    """The comparison for the reader: a strong model of single pictures with the same 16 x 16 squares and the same width, which never sees movement."""
+    import torch
+    from transformers import AutoModel
+    net = AutoModel.from_pretrained("facebook/dinov2-large", dtype=torch.float16, attn_implementation="sdpa").cuda().eval()
+    def see(x):   # [batch, pictures, 3, 256, 256], normalised: only the last picture counts
+        x = torch.nn.functional.interpolate(x[:, -1].float(), (224, 224), mode="bicubic", antialias=True).half(); y = net(x).last_hidden_state[:, 1:]
+        assert y.shape[1:] == (256, WIDTH); return y
+    return see
+
+
 def make(ds, which, cam=None, batch=24):
     import torch, torch.nn.functional as F
     from transformers import VJEPA2Model
     from .data import Store
     st = Store(ds, which, "act" if SIZE > 256 else "img"); idx = st.index;   # larger pictures come from the larger copy, where there is one (ALOHA: 480 x 640)
     idx = idx[(idx - st.start[idx]) % EVERY.get(ds, 1) == 0]; first = next(iter(st.img)); cam = cam or first; which += "" if cam == first else "_" + cam; im = st.img[cam]; out = DATA / ds
-    net = VJEPA2Model.from_pretrained(MODEL, dtype=torch.float16, attn_implementation="sdpa", crop_size=SIZE).cuda().eval(); cells = (SIZE // 16) ** 2
+    net = VJEPA2Model.from_pretrained(MODEL, dtype=torch.float16, attn_implementation="sdpa", crop_size=SIZE).cuda().eval(); cells = (SIZE // 16) ** 2; see = dinov2() if EYES == "dinov2" else None; assert see is None or SIZE == 256
     mean, std = (torch.tensor(v, device="cuda").view(1, 1, 3, 1, 1) for v in ([.485, .456, .406], [.229, .224, .225]))
     f = np.lib.format.open_memmap(out / f"jepa{TAG}_{which}.npy", "w+", np.float16, (len(idx), cells, WIDTH)); t = time.time()
     s1 = s2 = 0
@@ -32,8 +43,8 @@ def make(ds, which, cam=None, batch=24):
         r = clip_rows(st.start[idx[a:a + batch]], idx[a:a + batch], GAP[ds]); u, back = np.unique(r, return_inverse=True)
         x = torch.from_numpy(np.asarray(im[u])).cuda().permute(0, 3, 1, 2).float() / 255
         x = F.interpolate(x, (SIZE, SIZE), mode="bicubic", antialias=True).clamp(0, 1)[torch.from_numpy(back.reshape(r.shape)).cuda()]
-        with torch.inference_mode(): y = net.get_vision_features(((x - mean) / std).half())
-        y = y.view(len(r), FRAMES // 2, cells, WIDTH)[:, -1].float()   # the newest two pictures' squares, seen in the light of the six before
+        with torch.inference_mode(): x = ((x - mean) / std).half(); y = see(x) if see else net.get_vision_features(x).view(len(r), FRAMES // 2, cells, WIDTH)[:, -1]
+        y = y.float()   # the newest two pictures' squares, seen in the light of the six before
         assert torch.isfinite(y).all(); f[a:a + len(r)] = y.cpu().numpy().astype(np.float16)
         s1 = s1 + y.double().mean(1).sum(0); s2 = s2 + (y.double() ** 2).mean(1).sum(0)
     f.flush(); m = (s1 / len(idx)).cpu().numpy(); sd = np.sqrt((s2 / len(idx)).cpu().numpy() - m ** 2)
