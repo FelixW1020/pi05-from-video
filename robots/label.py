@@ -23,8 +23,10 @@ class Reader(nn.Module):
 def main(ds, test=0, steps=1500, nets=3, batch=48):
     st, few = Store(ds, "all"), Store(ds, "few"); z = np.load(DATA / ds / "jepa_all_about.npz"); f = np.load(DATA / ds / "jepa_all.npy", mmap_mode="r"); at = np.full(len(st.ep), -1); at[z["rows"]] = np.arange(len(z["rows"]))
     eps = np.array(split(ds)["few"]); learn = eps[:len(eps) - test] if test else eps; tell = eps[len(eps) - test:] if test else np.setdiff1d(split(ds)["all"], eps)
-    rows = np.flatnonzero(np.isin(st.ep, learn)); later = lambda i: np.minimum(i + 5 * GAP[ds], st.end[i] - 1); mem = {}
-    own = np.asarray(f[at[rows]], np.float32); m, s = own.mean((0, 1)), own.std((0, 1)); own = torch.from_numpy(((own - m) / s).astype(np.float16)); here = np.full(len(st.ep), -1); here[rows] = np.arange(len(rows))
+    rows = np.flatnonzero(np.isin(st.ep, learn)); later = lambda i: np.minimum(i + 5 * GAP[ds], st.end[i] - 1)
+    own = np.asarray(f[at[rows]]); some = own[::7].astype(np.float32); m, s = some.mean((0, 1)), some.std((0, 1)); del some
+    for a in range(0, len(own), 256): own[a:a + 256] = (own[a:a + 256].astype(np.float32) - m) / s   # in place, 16 bits: two copies in 32 bits filled the machine's memory
+    own = torch.from_numpy(own); here = np.full(len(st.ep), -1); here[rows] = np.arange(len(rows))
     y = np.concatenate([st.state, st.action], 1); lo, hi = y[rows].min(0), y[rows].max(0); sc = np.maximum(hi - lo, 1e-3); goal = torch.from_numpy((y - lo) / sc).float(); n = st.state.shape[1]; pred = 0; to = np.flatnonzero(np.isin(st.ep, tell))
     for k in range(nets):
         torch.manual_seed(k); r = np.random.default_rng(k); net = Reader(2 * n).cuda(); opt = torch.optim.AdamW(net.parameters(), 5e-4, weight_decay=0.05); sch = torch.optim.lr_scheduler.OneCycleLR(opt, 5e-4, steps, pct_start=0.1); t = time.time()
