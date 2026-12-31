@@ -7,6 +7,9 @@ sys.modules["openpi.training.data_loader"].DataLoader = object
 import openpi.models.pi0 as pi0, openpi.models.siglip as siglip
 pi0._siglip = types.SimpleNamespace(Module=lambda **k: siglip.Module(**{**k, "variant": "mu/14"}))
 import flax.nnx as nnx, jax, jax.numpy as jnp, numpy as np
+from openpi.models import gemma, lora as _lora
+plain = gemma.get_config   # a tiny model with LoRA, so that there is something frozen and something not
+gemma.get_config = lambda v: dataclasses.replace(plain("dummy"), lora_configs={k: _lora.LoRAConfig(rank=4, alpha=4.0) for k in ("attn", "ffn")}) if v == "dummy_lora" else plain(v)
 from openpi.training import config as _config, optimizer as _optimizer, sharding, weight_loaders
 from scripts import train as T
 from robots import jepa, pi
@@ -20,7 +23,7 @@ f = object.__new__(jepa.Future); f.end = np.r_[np.full(60, 60), np.full(40, 100)
 f.f = np.random.default_rng(0).normal(size=(100, 256, 8)).astype(np.float16); f.at = np.arange(100); f.mean, f.std, f.now = np.zeros(8), np.ones(8), False
 t, w, a = f.batch(np.array([3, 30])); assert np.array_equal(t[0], f.f[53]) and np.array_equal(a[1], f.f[30]) and np.allclose(w.mean(1), 1, atol=1e-3); f.now = True; assert np.array_equal(f.batch(np.array([3]))[0][0], f.f[3])
 
-B = 2; m = pi.model_config("aloha", "jepa"); h = jepa.config_with_head(m); mesh = sharding.make_mesh(1); rng = np.random.default_rng(1)
+B = 2; m = dataclasses.replace(pi.model_config("aloha", "jepa"), paligemma_variant="dummy_lora", action_expert_variant="dummy_lora"); h = jepa.config_with_head(m); mesh = sharding.make_mesh(1); rng = np.random.default_rng(1)
 cfg = lambda c: _config.TrainConfig(name="t", exp_name="t", model=c, batch_size=B, num_train_steps=10, ema_decay=None, wandb_enabled=False, weight_loader=weight_loaders.NoOpWeightLoader(),
     lr_schedule=_optimizer.CosineDecaySchedule(warmup_steps=1, peak_lr=1e-3, decay_steps=10, decay_lr=1e-4), freeze_filter=c.get_freeze_filter())
 key = jax.random.key(3); c0, c1 = cfg(m), cfg(h); s0, _ = T.init_train_state(c0, key, mesh, resume=False); s1, _ = T.init_train_state(c1, key, mesh, resume=False)
@@ -35,7 +38,10 @@ n0, i0 = jax.jit(lambda s: T.train_step(c0, k, s, (obs, act)))(s0); n1, i1 = our
 gap = max(np.abs(a[q].astype(np.float32) - b[q].astype(np.float32)).max() for q in a); moved = max(np.abs(a[q].astype(np.float32) - was[q].astype(np.float32)).max() for q in a)
 print("loss", float(i0["loss"]), float(i1["loss"]), " weights differ by", gap, "after moving", moved); assert np.isclose(i0["loss"], i1["loss"], rtol=1e-5) and moved > 1e-4 and gap < moved * 2e-2
 n2, i2 = ours(s1, 1.0); c = flat(n2); img = [q for q in a if "/img/" in q and a[q].ndim > 1]; lora = [q for q in a if "lora" in q and "_1" not in q]
-assert all(any(np.abs(c[q] - b[q]).max() > 0 for q in g) for g in (img, lora)), "the prediction must teach pi0.5's own weights"; frozen = [q for q in a if "llm" in q and "lora" not in q]
+assert img and lora, "nothing to look at"
+for what, g in (("picture weights", img), ("LoRA weights", lora)):
+    n = sum(bool((c[q] != b[q]).any()) for q in g); print("the prediction changes", n, "of", len(g), what, flush=True); assert n > 0, "the prediction must teach pi0.5's own weights"
+frozen = [q for q in a if "llm" in q and "lora" not in q]
 assert frozen and all(np.array_equal(c[q], was[q]) for q in frozen), "frozen weights moved"
 s, last = s1, []
 for _ in range(12): s, i = ours(s, 1.0); last.append(float(i["jepa_loss"]))
