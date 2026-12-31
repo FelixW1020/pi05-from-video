@@ -11,9 +11,12 @@ def main(cell, step, warm=200, looks=24, n=16):
     from openpi.shared import nnx_utils
     ds, _, count = parse(cell); path = RUNS / "ckpt" / cell / step; m = jepa.config_with_head(model_config(ds, "jepa"))
     store = Store(ds, count); space = Space(ds, json.loads((path / "norm.json").read_text())); data = batches(store, space, n, 7, jepa.Future(store))
-    model = m.create(jax.random.key(0)); graph, state = nnx.split(model); flat = state.flat_state(); have = traverse_util.flatten_dict(weights(path)); del model
-    flat = {k: v.replace(jnp.asarray(have[k]).astype(v.value.dtype)) if k in have else v for k, v in dict(flat).items()}
-    assert not [k for k in flat if k not in have and not str(k[0]).startswith("jepa")]; state = nnx.State.from_flat_path(flat); have.clear()
+    graph, shapes = nnx.split(nnx.eval_shape(m.create, jax.random.key(0))); have = traverse_util.flatten_dict(weights(path)); _base.clear(); free = m.get_freeze_filter(); flat = {}
+    for n, (k, v) in enumerate(dict(shapes.flat_state()).items()):   # frozen weights in 16 bits as in training; the head, which the checkpoint has not, starts at random
+        if k in have: flat[k] = v.replace(have.pop(k) if free(k, v) else have.pop(k).astype(jnp.float32)); continue
+        assert str(k[0]).startswith("jepa"), k; z = v.value.shape
+        flat[k] = v.replace(jax.random.normal(jax.random.key(n), z) / z[0] ** 0.5 if k[-1] == "kernel" else jnp.full(z, float(k[-1] == "scale")))
+    assert not have, list(have)[:3]; state = nnx.State.from_flat_path(flat); del flat
     head = nnx_utils.PathRegex("jepa.*"); body = nnx.All(nnx.Param, nnx.Not(m.get_freeze_filter()), nnx.Not(head), nnx.Not(nnx_utils.PathRegex(".*(_1|action|time_mlp).*")))
     hs, bs, rest = nnx.split_state(state, head, body, ...) if hasattr(nnx, "split_state") else state.split(head, body, ...); tx = optax.adam(1e-3); opt = tx.init(hs)
 

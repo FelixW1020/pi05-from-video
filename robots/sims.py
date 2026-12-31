@@ -64,7 +64,10 @@ class MetaWorld:
         from metaworld.policies import ENV_POLICY_MAP
         mt = metaworld.MT1(task, seed=42); self.env = mt.train_classes[task](render_mode="rgb_array", camera_name="corner2"); self.env.set_task(mt.train_tasks[0])
         self.env.model.cam_pos[2] = [0.75, 0.075, 0.7]; self.env.reset(); self.env._freeze_rand_vec = False; self.expert = ENV_POLICY_MAP[task]()
-    def look(self, o): self.o = o; return {"base": np.ascontiguousarray(np.flip(self.env.render(), (0, 1)))}, o[:4]
+    def look(self, o):
+        v = self.env.mujoco_renderer.viewer   # with other tasks open in the same program the picture is black unless this one's drawing context is made current
+        if v is not None: v.make_context_current()
+        self.o = o; return {"base": np.ascontiguousarray(np.flip(self.env.render(), (0, 1)))}, o[:4]
     def reset(self, seed): np.random.seed(seed); self.score = 0.0; return self.look(self.env.reset()[0])
     def expert_action(self): return np.clip(self.expert.get_action(self.o), -1, 1)
     def step(self, a): o, _, _, _, i = self.env.step(np.clip(a, -1, 1).astype(np.float32)); return self.look(o), bool(i["success"])
@@ -78,6 +81,7 @@ def episode(env, ask, j):
     look = env.reset(j["seed"]); plan, frames, ms, gap, path, t, ok = [], [], [], [], [], 0, False
     while t < j["steps"] and not ok:
         if not plan:
+            if max(np.asarray(v).max() for v in look[0].values()) < 40: raise RuntimeError("the picture is black")
             r = ask({"images": look[0], "state": np.asarray(look[1], np.float32), "prompt": j["prompt"], "task": j["task_index"], "seed": [j["n"], t]})
             if "error" in r: raise RuntimeError(r["error"])
             plan = list(np.asarray(r["actions"])[0][:j["run"]]); ms.append(r["ms"])
