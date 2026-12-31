@@ -81,3 +81,7 @@ grippers right in 96.6 %. Worst joints: the right wrist (0.06 to 0.08). `aloha-l
 does seed 1 of `label` and of the baseline.
 **Real arm, prepared.** Of the 48 desk demos four are held out, 12 keep their arm data (three for each instruction, drawn with a fixed seed before looking), 32 are treated as video from the two cameras. The 8 corrections are
 left out: they exist in three copies and would leak. The reader looks at every third frame; between them the joints are filled in evenly.
+
+**31 Dec 03:14, the reader on the real arm is too coarse.** Taught on 12 desk demos, read on the 32 others: joints 4.3 degrees off in the median (shoulder, elbow, wrist 5 to 8), 90 % under 17.2, always the
+average pose 24.0; gripper right in 94.4 %. In the middle of a demo the error doubles. A grasp on this arm needs one or two degrees. V-JEPA 2 saw 224 x 168 of the 640 x 480 pictures; next try: the
+original video at 384 x 384. Settings are compared on the 12 demos only (eight to learn from, four to test).
