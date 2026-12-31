@@ -43,6 +43,7 @@ def main(ds, test=0, steps=1500, nets=3, batch=48):
         keep = [c for c in range(2 * n) if ds == "aloha" and c % n in (6, 13)]; sm[:, keep] = pred[j][:, keep]; pred[j] = sm
     err = np.abs(pred - y[to]); arm = [c for c in range(n) if not (ds == "aloha" and c in (6, 13))]; mean = np.abs(y[rows].mean(0) - y[to]); g = [c for c in range(n) if c not in arm]
     print(f"{len(tell)} demos it had no arm data for: joint error, median {np.median(err[:, arm]):.4f}, 90 % under {np.quantile(err[:, arm], .9):.4f}; commands {np.median(err[:, [n + c for c in arm]]):.4f}, {np.quantile(err[:, [n + c for c in arm]], .9):.4f}   (always the average pose: {np.median(mean[:, arm]):.4f})")
+    part = np.concatenate([np.arange(k) / k for k in np.unique(st.ep[to], return_counts=True)[1]]); print("   joint error by joint:", np.round(np.median(err[:, :n], 0), 3).tolist(), " by tenth of the demo:", [round(float(err[(part * 10).astype(int) == k][:, arm].mean()), 3) for k in range(10)])
     if g: q = [n + c for c in g]; mid = (lo + hi)[q] / 2; print(f"   gripper command open or closed: right in {100 * np.mean((pred[:, q] > mid) == (y[to][:, q] > mid)):.1f} %")
     if not test: np.savez(DATA / ds / "labels.npz", rows=to, state=pred[:, :n].astype(np.float32), action=pred[:, n:].astype(np.float32)); print("labels written for", len(to), "frames")
 

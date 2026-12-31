@@ -67,3 +67,8 @@ prediction loss, same recipe. Settings of the small network are chosen on the te
 - **Pass:** as for `watch`: ALOHA, step 4,000, two training seeds, at least +15 points over ten demos alone, 95 % interval above 0.
 - **Not new:** labelling video with an inverse dynamics model is VPT's idea (OpenAI, 2022), and DreamGen (NVIDIA) does it for robot policies. New at most: V-JEPA 2 as the reader for pi0.5, from ten demos.
 - Three versions on one benchmark: with this many tries one can win by luck. Hence two seeds, and a last test on 100 starting positions no version has seen, for whichever is best.
+
+**31 Dec 01:50, ALOHA `jepa` at step 4,000, seed 0: 12 of 100 against 11**, +1 point [-8, +10]; won 11, lost 10. Touches 62 / 51, lifts 40 / 32. The second seed is put off: with +1 here Meta-World would have to
+gain 19 for the pass mark.
+**Reader, taught on seven of the ten demos, tested on the other three:** joints off by 0.029 rad in the median (always the average pose: 0.136), 90 % under 0.148; gripper open or closed right in 96.8 %.
+First try of its settings, nothing tuned.
