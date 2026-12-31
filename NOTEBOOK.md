@@ -111,3 +111,5 @@ error peaks. Eight or twelve demos do not cover the arm's poses. ALOHA's demos r
 **Next, `arms.py`:** the arm's own earlier runs with ACT and FLUX (`eval_*`, same cameras, most of them failures) have the joints on record. The reader learns positions from them; the commands (as a step from the
 position) only from the few demos. pi0.5 never trains on those runs. This changes the claim for the real arm: "12 demos, 32 plain videos, and a reader taught on the arm's own old attempts".
 Some of those runs were on the 12 `fresh` test layouts. Only poses are learned from them, and nothing of them reaches pi0.5, but it is said here so that it can be weighed.
+
+**05:03, final test on the 100 unseen positions, `label` seed 1: 45 of 100** (seed 0: 46; 10-demo baseline seed 0: 9), +36 points [+26, +47] against that baseline, won 39, lost 3. Baseline seed 1 follows around 06:40.
