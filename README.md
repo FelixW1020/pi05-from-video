@@ -48,3 +48,7 @@ Labelling video with an IDM is known: [VPT](https://arxiv.org/abs/2206.11795) (O
 Predicting V-JEPA features beside a robot policy: [JEPA-WAM](https://arxiv.org/abs/2608.09381), [PLaW-VLA](https://arxiv.org/abs/2610.12285), [V-JEPA Policy](https://arxiv.org/abs/2609.37250), and TaraT's open-pi1, whose post started this project.
 
 pi0.5 and openpi are by Physical Intelligence, V-JEPA 2 by Meta, ALOHA and its demos by Zhao et al.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). openpi, pi0.5 and V-JEPA 2 keep their own licences.
