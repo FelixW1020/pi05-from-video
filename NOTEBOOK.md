@@ -160,3 +160,7 @@ one: the largest errors stay at the right wrist's roll (0.09 to 0.12), which the
 **08:25, the baseline's second seed on the original starting positions** (10 demos, `aloha-lora-few-s1`): 14 % of 50 at step 1000, 6 % of 50 at step 2000, 5 of 100 at the end. The first seed ended at 11, `label` at 39 and 35. More training does
 not help it: ten demos are too few.
 **08:22, `desk-lora-few` is finished** (3 h 32 min). `desk-label-few` is halfway, done about 10:00.
+
+**31 Dec 19:55, the film drawn again, sharper** (`tools/film.py`, for the post). The dataset's videos are 640 x 480, so the demo of the film is played again in the simulator from its recorded commands (`tools/film_replay.py`) and drawn at 2880 x 2160 (`tools/film_hero.py`).
+It is the same demo: the cube starts where the first frame shows it, every frame differs from the recording by 0.42 of 255 on average, the cube is 1.1 pixels away on average (2.4 at most), and the hand-over succeeds. The lines on the arms are the joints
+read from the original 640 x 480 recording, not from the new drawing. The 100 tries are the same clips as before (9 and 46, same starting positions).
